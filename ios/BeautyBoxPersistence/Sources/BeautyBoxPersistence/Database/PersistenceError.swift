@@ -12,6 +12,14 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
     case categoryDisallowsDirectProduct(categoryId: String, categoryName: String)
     case invalidStoredValue(table: String, column: String, value: String)
     case deleteRestricted(entity: String, id: String, reason: String)
+    case alreadyInTrash(entity: String, id: String)
+    case notInTrash(entity: String, id: String)
+    case parentInTrashRequiresConfirmation(itemId: String, parentProductId: String)
+    case cannotRestoreOrphanItem(itemId: String, parentProductId: String)
+    case invalidLookRating(field: String, value: Int)
+    case invalidLookDuration(Int)
+    case cannotLinkTrashedItem(itemId: String)
+    case invalidTimestampFormat(String)
 
     public var errorDescription: String? {
         switch self {
@@ -35,6 +43,22 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
             return "数据库字段值无效（\(table).\(column)=\(value)）"
         case .deleteRestricted(let entity, let id, let reason):
             return "无法删除 \(entity)(\(id))：\(reason)"
+        case .alreadyInTrash(let entity, let id):
+            return "记录已在回收站中（\(entity).\(id)）"
+        case .notInTrash(let entity, let id):
+            return "记录不在回收站中，无法恢复（\(entity).\(id)）"
+        case .parentInTrashRequiresConfirmation(let itemId, let parentId):
+            return "实物(\(itemId))所属产品(\(parentId))当前也在回收站中，需确认连同恢复父产品后再恢复"
+        case .cannotRestoreOrphanItem(let itemId, let parentId):
+            return "所属产品(\(parentId))已彻底销毁，禁止将实物(\(itemId))恢复为无父孤儿记录"
+        case .invalidLookRating(let field, let value):
+            return "妆容评分 \(field) 必须为 1...5 的整数或留空，实际为：\(value)"
+        case .invalidLookDuration(let value):
+            return "妆容耗时不能为负数：\(value)"
+        case .cannotLinkTrashedItem(let itemId):
+            return "不能将已进入回收站的实物(\(itemId))关联到妆容记录"
+        case .invalidTimestampFormat(let raw):
+            return "时间戳格式无效（需 ISO-8601）：\(raw)"
         }
     }
 }

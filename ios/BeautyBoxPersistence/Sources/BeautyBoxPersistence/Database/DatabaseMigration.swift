@@ -164,4 +164,19 @@ public enum BeautyBoxMigrator {
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.string(from: date)
     }
+
+    public static func addingDaysISO8601(_ baseISO: String, days: Int) throws -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.formatOptions = [.withInternetDateTime]
+        guard let baseDate = formatter.date(from: baseISO) else {
+            throw PersistenceError.invalidTimestampFormat(baseISO)
+        }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard let target = gregorian.date(byAdding: .day, value: days, to: baseDate) else {
+            throw PersistenceError.invalidTimestampFormat(baseISO)
+        }
+        return formatter.string(from: target)
+    }
 }
