@@ -46,26 +46,36 @@ final class InventoryJourneyTests: XCTestCase {
     }
 
     private func selectPhotoFromPicker(file: StaticString = #filePath, line: UInt = #line) {
-        let assetLabel = NSPredicate(format: "label MATCHES[c] %@", "(Photo|照片|相片|图片)[,，:： ].+")
-        let container = app.descendants(matching: .any)
-            .matching(identifier: "PXGSingleViewContainerView_AX").firstMatch
-        let picker = app.otherElements.containing(.any, identifier: "PXGSingleViewContainerView_AX").firstMatch
-        let deadline = Date().addingTimeInterval(25)
+        let navigationBar = app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["照片", "Photos"])).firstMatch
+        XCTAssertTrue(navigationBar.waitForExistence(timeout: 15), "应呈现系统照片面板", file: file, line: line)
+        let assetLabel = NSPredicate(format: "label MATCHES[c] %@", "(Photo|照片|相片|图片|图像|Image)[,，:： 、].+")
+        let deadline = Date().addingTimeInterval(20)
         while Date() < deadline {
-            let queries = [container.images, picker.images, app.images, app.cells]
-            for query in queries {
-                if let image = query.matching(assetLabel).allElementsBoundByIndex.first(where: { $0.isHittable }) {
-                    image.tap()
-                    return
-                }
+            if let asset = app.descendants(matching: .any).matching(assetLabel).allElementsBoundByIndex
+                .first(where: { $0.isHittable && isThumbnail($0, below: navigationBar.frame.maxY) }) {
+                asset.tap()
+                return
+            }
+            if let thumbnail = (app.images.allElementsBoundByIndex + app.cells.allElementsBoundByIndex)
+                .first(where: { $0.isHittable && isThumbnail($0, below: navigationBar.frame.maxY) }) {
+                thumbnail.tap()
+                return
             }
             Thread.sleep(forTimeInterval: 0.4)
         }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "System photo picker"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
         let hierarchy = app.debugDescription.split(separator: "\n")
-        let elements = hierarchy.filter {
-            $0.contains("Image,") || $0.contains("CollectionView,") || $0.contains("PXG") || $0.contains("照片")
-        }.prefix(16).joined(separator: " | ")
+        let elements = hierarchy.suffix(40).joined(separator: " | ")
         XCTFail("找不到可点击的相册照片。选图元素：\(elements)", file: file, line: line)
+    }
+
+    private func isThumbnail(_ element: XCUIElement, below toolbar: CGFloat) -> Bool {
+        let frame = element.frame
+        return frame.minY >= toolbar && (48...180).contains(frame.width)
+            && (48...180).contains(frame.height) && abs(frame.width - frame.height) <= 12
     }
 
     private func assertCover(file: StaticString = #filePath, line: UInt = #line) {

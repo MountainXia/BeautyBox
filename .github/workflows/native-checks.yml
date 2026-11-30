@@ -95,7 +95,7 @@ jobs:
           DEVICE_ID: ${{ steps.device.outputs.id }}
         run: |
           set -o pipefail
-          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
+          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" -resultBundlePath "$RUNNER_TEMP/bb-ui.xcresult" test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |
@@ -125,3 +125,11 @@ jobs:
           PYTHON
             fi
           done
+      - name: Save synthetic simulator test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beautybox-simulator-diagnostics
+          path: ${{ runner.temp }}/bb-ui.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
