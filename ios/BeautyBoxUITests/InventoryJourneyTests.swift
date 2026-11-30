@@ -33,14 +33,7 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(saveEdit.waitForNonExistence(timeout: 15), "编辑表单应在数据库保存完成后关闭")
         assertShade(shade)
         app.buttons["pickCover"].tap()
-        // CI seeds the simulator camera roll before running the suite.
-        let photo = app.scrollViews.images.firstMatch
-        let cell = app.collectionViews.cells.firstMatch
-        if cell.waitForExistence(timeout: 8) { cell.tap() }
-        else {
-            XCTAssertTrue(photo.waitForExistence(timeout: 8), "请先用 simctl addmedia 向模拟器导入测试照片")
-            photo.tap()
-        }
+        selectPhotoFromPicker()
         XCTAssertTrue(app.images["productCover"].waitForExistence(timeout: 20))
         app.terminate()
         app.launch()
@@ -48,6 +41,28 @@ final class InventoryJourneyTests: XCTestCase {
         openProduct(original)
         assertShade(shade)
         XCTAssertTrue(app.images["productCover"].waitForExistence(timeout: 10))
+    }
+
+    private func selectPhotoFromPicker(file: StaticString = #filePath, line: UInt = #line) {
+        let assetLabel = NSPredicate(format: "label MATCHES[c] %@", "(Photo|照片|相片|图片).*")
+        let container = app.descendants(matching: .any)
+            .matching(identifier: "PXGSingleViewContainerView_AX").firstMatch
+        let service = XCUIApplication(bundleIdentifier: "com.apple.PhotosUIService")
+        let deadline = Date().addingTimeInterval(25)
+        while Date() < deadline {
+            let queries = [container.images, app.images, service.images, service.cells]
+            for query in queries {
+                if let image = query.matching(assetLabel).allElementsBoundByIndex.first(where: { $0.isHittable }) {
+                    image.tap()
+                    return
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        let hierarchy = (app.debugDescription + "\n" + service.debugDescription).split(separator: "\n")
+        let elements = hierarchy.filter { $0.contains("Image,") || $0.contains("CollectionView,") || $0.contains("PXG") }
+            .prefix(8).joined(separator: " | ")
+        XCTFail("找不到可点击的相册照片。选图元素：\(elements)", file: file, line: line)
     }
 
     private func assertShade(_ shade: String, file: StaticString = #filePath, line: UInt = #line) {
