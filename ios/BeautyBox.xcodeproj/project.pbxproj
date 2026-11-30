@@ -128,9 +128,28 @@
 			"name" = "Products";
 			"sourceTree" = "<group>";
 		};
+
+		E30AB5FCE32741009382B910 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = BeautyBoxCore;
+			sourceTree = SOURCE_ROOT;
+		};
+		E30AB5FCE32741009382B911 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = BeautyBoxPersistence;
+			sourceTree = SOURCE_ROOT;
+		};
+		E30AB5FCE32741009382B912 = {
+			isa = PBXGroup;
+			children = (E30AB5FCE32741009382B910, E30AB5FCE32741009382B911);
+			name = Packages;
+			sourceTree = "<group>";
+		};
 		"E991C021ABBD2DA6DF032C23" = {
 			"isa" = "PBXGroup";
-			"children" = ("A172CEDCAE47474B615C54D5", "48BA5869060C40ADB5964A48", "D58EFC4EC1AB298538E0F804", "449220523AECD374F3079DCF", "0A3E27B8CA818264D75C8D81");
+			"children" = ("A172CEDCAE47474B615C54D5", "48BA5869060C40ADB5964A48", "D58EFC4EC1AB298538E0F804", "449220523AECD374F3079DCF", E30AB5FCE32741009382B912, "0A3E27B8CA818264D75C8D81");
 			"sourceTree" = "<group>";
 		};
 		"73EBF6644258C120893E685D" = {

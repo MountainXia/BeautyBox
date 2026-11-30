@@ -28,6 +28,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
+      - name: Resolve the local Swift Package graph
+        run: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies -project ios/BeautyBox.xcodeproj -scheme BeautyBox -derivedDataPath "$RUNNER_TEMP/bb-build" 2>&1 | tee "$RUNNER_TEMP/bb-package.log"
+          for package in BeautyBoxCore BeautyBoxPersistence; do
+            if ! grep -Fqi "$package" "$RUNNER_TEMP/bb-package.log"; then
+              echo "::error::Xcode package resolution omitted $package"
+              exit 1
+            fi
+          done
       - name: Boot simulator and seed its photo library
         id: device
         run: |
@@ -61,14 +71,20 @@ jobs:
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |
-          for log in "$RUNNER_TEMP/bb-compile.log" "$RUNNER_TEMP/bb-ui-test.log"; do
+          for log in "$RUNNER_TEMP/bb-package.log" "$RUNNER_TEMP/bb-compile.log" "$RUNNER_TEMP/bb-ui-test.log"; do
             if [[ -f "$log" ]]; then
               python3 - "$log" <<'PYTHON'
           from pathlib import Path
           import sys
           log = Path(sys.argv[1])
-          errors = [line.strip() for line in log.read_text(errors="replace").splitlines()
+          lines = log.read_text(errors="replace").splitlines()
+          errors = [line.strip() for line in lines
                     if "error:" in line.lower()]
+          graph = [line.strip() for line in lines if
+                   any(key in line for key in ("Target dependency graph", "Resolved source packages:", "Explicit dependency", "Implicit dependency"))]
+          if graph:
+              message = "%0A".join(line.replace("%", "%25") for line in graph[:14])
+              print(f"::notice title=Xcode dependency graph::{message}")
           for line in dict.fromkeys(errors[:8]):
               escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
               print(f"::error title=Xcode {log.stem}::{escaped}")

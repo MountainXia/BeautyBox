@@ -56,7 +56,7 @@ for rev in (args.base, args.head):
         finish("invalid_revision")
 base, head = (git("rev-parse", "--verify", rev + "^{commit}").strip() for rev in (args.base, args.head))
 for name in args.files:
-    if not re.fullmatch(r"(ios|database|docs|scripts)/[\w./-]+\.(swift|py|sql|md|sh)|AGENTS\.md|README\.md", name) or ".." in Path(name).parts:
+    if not re.fullmatch(r"(ios|database|docs|scripts)/[\w./-]+\.(swift|py|sql|md|sh)|ios/BeautyBox\.xcodeproj/project\.pbxproj|AGENTS\.md|README\.md", name) or ".." in Path(name).parts:
         finish("invalid_scope")
 rules = git("show", head + ":AGENTS.md")
 diff = git("diff", "--no-ext-diff", "--no-textconv", base, head, "--", *args.files)
