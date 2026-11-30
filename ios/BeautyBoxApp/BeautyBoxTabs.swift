@@ -122,6 +122,7 @@ struct ProductDetail: View {
     let model: InventoryModel
     let id: String
     @State private var route: EditorRoute?
+    @State private var showPhotoPicker = false
     @State private var picked: PhotosPickerItem?
     @State private var cover: UIImage?
     @State private var importing = false
@@ -139,9 +140,14 @@ struct ProductDetail: View {
                             .accessibilityAddTraits(.isImage)
                             .accessibilityIdentifier("productCover")
                     }
-                    PhotosPicker(selection: $picked, matching: .images) {
+                    Button {
+                        showPhotoPicker = true
+                    } label: {
                         Label(importing ? "正在导入" : (cover == nil ? "添加封面照片" : "更换封面照片"), systemImage: "photo")
-                    }.disabled(importing).accessibilityIdentifier("pickCover")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(importing)
+                    .accessibilityIdentifier("pickCover")
                     if let failure {
                         Text(failure).foregroundStyle(.red).accessibilityIdentifier("productCoverError")
                     }
@@ -173,6 +179,7 @@ struct ProductDetail: View {
             } else { ContentUnavailableView("无法找到产品", systemImage: "shippingbox") }
         }
         .navigationTitle("产品详情")
+        .photosPicker(isPresented: $showPhotoPicker, selection: $picked, matching: .images)
         .sheet(item: $route) { ProductEditor(model: model, draft: $0.draft) }
         .task(id: id) { await loadCover() }
         .onChange(of: picked) { _, photo in
