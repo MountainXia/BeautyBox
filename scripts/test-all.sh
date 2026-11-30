@@ -4,7 +4,8 @@ cd "$(git rev-parse --show-toplevel)"
 # Include staged, unstaged and untracked changes under frozen paths.
 for entry in 'f6752ac prototype' 'df99978 database/migrations' 'df99978 database/seeds'; do
   read -r revision directory <<< "$entry"
-  git diff --exit-code "$revision" -- "$directory"
+  git diff --cached --exit-code "$revision" -- "$directory"
+  git diff --exit-code -- "$directory"
   if [[ -n "$(git ls-files --others --exclude-standard -- "$directory")" ]]; then
     echo "冻结目录包含未跟踪文件: $directory" >&2
     exit 1
@@ -14,7 +15,10 @@ done
 python3 - <<'PY'
 import subprocess
 from pathlib import PurePosixPath
-paths = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"]).decode().split("\0")
+paths = set()
+for target in (["--cached"], ["df99978", "HEAD"]):
+    names = subprocess.check_output(["git", "diff", *target, "--diff-filter=ACMR", "--name-only", "-z"])
+    paths.update(names.decode().split("\0"))
 for raw in filter(None, paths):
     p = PurePosixPath(raw.lower())
     if (p.suffix in {".sqlite", ".sqlite3", ".db", ".p12", ".key", ".pem", ".mobileprovision", ".heic", ".jpg", ".jpeg"}

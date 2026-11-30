@@ -37,7 +37,7 @@ for name in args.files:
         finish("invalid_scope")
 rules = git("show", head + ":AGENTS.md")
 diff = git("diff", "--no-ext-diff", "--no-textconv", base, head, "--", *args.files)
-directive = "Propose a unified diff limited to the listed paths." if args.patch else "Review only. Return specific findings with file, line and evidence, or an empty findings list."
+directive = 'Return {"patch": "<git unified diff>"} limited to listed existing source files.' if args.patch else 'Return {"findings": [{"file": "<listed path>", "line": 1, "evidence": "<specific issue>"}]} or an empty findings list.'
 payload = {"base": base, "head": head, "paths": args.files, "rules": rules, "task": args.task, "diff": diff}
 if args.verified_tests:
     if git("rev-parse", "HEAD").strip() != head or git("status", "--porcelain").strip():
@@ -72,12 +72,34 @@ with tempfile.TemporaryDirectory(prefix="beautybox-ee-") as scratch:
         if "authentication required" in (out + err).lower():
             finish("authentication_required")
         finish("timeout")
+if re.search(r"(tool|permission|operation).{0,50}(denied|blocked)", err, re.I):
+    finish("permission_denied")
 try:
     envelope = json.loads(out)
     if not proc.returncode and envelope["status"] == "SUCCESS":
         result = json.loads(envelope["response"])
         if not isinstance(result, dict):
             finish("invalid_response")
+        if args.patch:
+            patch = result.get("patch")
+            if not isinstance(patch, str) or not patch.strip():
+                finish("invalid_patch")
+            # Let Git parse the patch, including rename and mode metadata.
+            with tempfile.TemporaryDirectory(prefix="beautybox-check-") as check:
+                checked = subprocess.run(["git", "apply", "--numstat", "-z", "-"], cwd=check,
+                                         input=patch, text=True, capture_output=True)
+                paths = [row.split("\t", 2)[-1] for row in checked.stdout.split("\0") if row]
+                if (checked.returncode or not paths or not set(paths) <= set(args.files)
+                    or re.search(r"^(rename |copy |(?:old|new|deleted file) mode |GIT binary patch)", patch, re.M)):
+                    finish("patch_out_of_scope")
+        else:
+            findings = result.get("findings")
+            if not isinstance(findings, list) or not all(
+                isinstance(f, dict) and f.get("file") in args.files and type(f.get("line")) is int
+                and f["line"] > 0 and isinstance(f.get("evidence"), str) and f["evidence"].strip()
+                for f in findings
+            ):
+                finish("invalid_findings")
         finish("ok", base=base, head=head, result=result)
 except (KeyError, TypeError, ValueError):
     pass
