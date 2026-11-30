@@ -47,10 +47,10 @@ final class InventoryJourneyTests: XCTestCase {
         let assetLabel = NSPredicate(format: "label MATCHES[c] %@", "(Photo|照片|相片|图片).*")
         let container = app.descendants(matching: .any)
             .matching(identifier: "PXGSingleViewContainerView_AX").firstMatch
-        let service = XCUIApplication(bundleIdentifier: "com.apple.PhotosUIService")
+        let picker = app.otherElements.containing(.any, identifier: "PXGSingleViewContainerView_AX").firstMatch
         let deadline = Date().addingTimeInterval(25)
         while Date() < deadline {
-            let queries = [container.images, app.images, service.images, service.cells]
+            let queries = [container.images, picker.images, app.images, app.cells, app.buttons]
             for query in queries {
                 if let image = query.matching(assetLabel).allElementsBoundByIndex.first(where: { $0.isHittable }) {
                     image.tap()
@@ -59,9 +59,10 @@ final class InventoryJourneyTests: XCTestCase {
             }
             Thread.sleep(forTimeInterval: 0.4)
         }
-        let hierarchy = (app.debugDescription + "\n" + service.debugDescription).split(separator: "\n")
-        let elements = hierarchy.filter { $0.contains("Image,") || $0.contains("CollectionView,") || $0.contains("PXG") }
-            .prefix(8).joined(separator: " | ")
+        let hierarchy = app.debugDescription.split(separator: "\n")
+        let elements = hierarchy.filter {
+            $0.contains("Image,") || $0.contains("CollectionView,") || $0.contains("PXG") || $0.contains("照片")
+        }.prefix(16).joined(separator: " | ")
         XCTFail("找不到可点击的相册照片。选图元素：\(elements)", file: file, line: line)
     }
 
