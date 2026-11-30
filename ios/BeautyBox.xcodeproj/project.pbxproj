@@ -91,7 +91,6 @@
 		};
 		"0F992EC9D76094B31020A02F" = {
 			"isa" = "XCSwiftPackageProductDependency";
-			"package" = "62F580AC675F365D1C4C9D24";
 			"productName" = "BeautyBoxCore";
 		};
 		"414B2F298CE24A4E488923B5" = {
@@ -104,7 +103,6 @@
 		};
 		"88D582A2F30426098F2732F5" = {
 			"isa" = "XCSwiftPackageProductDependency";
-			"package" = "6F250CC2C17FFBACB19AADF9";
 			"productName" = "BeautyBoxPersistence";
 		};
 		"EE3AC3615D2AB1D1811D4A6C" = {
