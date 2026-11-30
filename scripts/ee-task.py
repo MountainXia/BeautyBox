@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 import re
 import shutil
@@ -15,6 +16,7 @@ parser.add_argument("--repo", type=Path, default=Path.cwd())
 parser.add_argument("--base", required=True)
 parser.add_argument("--head", required=True)
 parser.add_argument("--task", required=True)
+parser.add_argument("--verified-tests", action="store_true", help="Run the unified tests locally before sending the exit status")
 parser.add_argument("--patch", action="store_true", help="Return a proposed diff only")
 parser.add_argument("files", nargs="+")
 args = parser.parse_args()
@@ -37,6 +39,17 @@ rules = git("show", head + ":AGENTS.md")
 diff = git("diff", "--no-ext-diff", "--no-textconv", base, head, "--", *args.files)
 directive = "Propose a unified diff limited to the listed paths." if args.patch else "Review only. Return specific findings with file, line and evidence, or an empty findings list."
 payload = {"base": base, "head": head, "paths": args.files, "rules": rules, "task": args.task, "diff": diff}
+if args.verified_tests:
+    if git("rev-parse", "HEAD").strip() != head or git("status", "--porcelain").strip():
+        finish("test_checkout_mismatch")
+    try:
+        test = subprocess.run(["bash", "scripts/test-all.sh"], cwd=args.repo,
+                              stdout=sys.stderr, stderr=sys.stderr, timeout=1800)
+    except subprocess.TimeoutExpired:
+        finish("test_timeout")
+    if test.returncode:
+        finish("test_failure", exit_code=test.returncode)
+    payload["tests"] = {"command": "bash scripts/test-all.sh", "commit": head, "exit_code": 0}
 if not diff or args.patch:
     payload["sources"] = {name: git("show", head + ":" + name) for name in args.files}
 request = directive + " Return one JSON object. Use only supplied data.\n" + json.dumps(payload, ensure_ascii=False)
