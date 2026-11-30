@@ -27,16 +27,16 @@
 | V3-OPS 恢复与巡检 | 最高优先级，Codex，集成 worktree 自 47f3bd4 继续。用户级 30 分钟定时器已启用并手动运行，系统日志可读。统一巡检脚本及集成分支最新提交作为本地恢复点。原工作区保留个人资料。公开远端新推送等待可见性确认。 |
 | V3-EE 协作接力 | Codex 调用，ee 审查。官方 agy 1.5.20 无头探针通过，首次媒体审查超时，第二次响应格式校验失败。第三次使用 Gemini 3.8 Flash Low 完成真实 DisplayCurrencyRepository 审查并通过 JSON 校验，报告零发现，CLI 返回 11,980 tokens。独立写入和额度中断自动接力尚未实测；账号额度和计费余额暂无可靠程序化来源。常规业务优先交给 ee，独占 worktree 与已验证提交是接手前提。 |
 | M1 首个安装版 | GitHub Xcode 模拟器构建已通过（7d9e5cb），App、测试目标和本地 Swift 包统一按 runner 架构编译。真机签名和设备安装待验证。 |
-| M2 实物闭环 | 新增、编辑、列出、搜寻、金额和封面代码已接通。表单已支持分别填写生产日期、保质期、包装到期、开封日期与 PAO，本地事务回滚与重开测试通过。继续补生命周期转换、用户确认效期与必要筛选。XCUITest 已通过新增、编辑与详情色号读回，并呈现系统照片面板。系统照片缩略图无法定位，封面导入与重启读回待验收。失败结果包需 GitHub 登录下载，定位后继续，避免同类盲试。iPhone 离线链路待验收。 |
+| M2 实物闭环 | 新增、编辑、列出、搜寻、金额和封面代码已接通。表单已支持分别填写生产日期、保质期、包装到期、开封日期与 PAO，本地事务回滚与重开测试通过。继续补生命周期转换、用户确认效期与必要筛选。XCUITest 已通过新增、编辑、系统照片导入和重启后读回色号与封面（de07f20）。iPhone 离线链路待真机验收。 |
 | M3/M4 | M2 稳定后可接手。按下表和原路线图确认原生差距。 |
 
 ### 原生阶段检查点
 
 2026-11-30。原生 Goals 已创建并保持活跃。ee 有一次 Gemini 4 Carbon Low 限时审查成功，后续相册审查要求重新认证。用户级 Git 巡检仍在运行，无自动 ee 开发接力进程。
 
-Xcode 曾同时请求 x86_64 与 arm64，而 Swift Package 产物只有 arm64。CI 统一采用 runner 架构后，App 和 UI 测试均已成功编译。最新验收提交 `556e001` 的 Linux 回归、包解析、Xcode 编译、模拟器启动和合成图投放通过。XCTest 到达系统照片面板后未找到可点的缩略图，完整链路仍待验证。
+Xcode 曾同时请求 x86_64 与 arm64，而 Swift Package 产物只有 arm64。CI 统一采用 runner 架构后，App 和 UI 测试均已成功编译。验收提交 `de07f20` 的 Linux 回归、包解析、Xcode 编译和完整 XCUITest 均通过。测试通过截图定位 CI 投放的合成照片，在系统 PhotosPicker 中实际选择，终止并重启 App 后再次核对产品色号与封面。
 
-[最近一次完整 CI](https://github.com/MountainXia/BeautyBox/actions/runs/46404616932) · [失败的 XCTest 作业](https://github.com/MountainXia/BeautyBox/actions/runs/46404616932/job/141799591839) · [合成诊断结果包](https://github.com/MountainXia/BeautyBox/actions/runs/46404616932/artifacts/15372716393)
+[通过的完整 CI](https://github.com/MountainXia/BeautyBox/actions/runs/46407453031) · [通过的 XCUITest 作业](https://github.com/MountainXia/BeautyBox/actions/runs/46407453031/job/141809373931)
 
 ### 网页到原生对应
 
