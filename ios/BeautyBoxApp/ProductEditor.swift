@@ -13,7 +13,11 @@ struct ProductDraft: Sendable {
     var price: String
     var currency: CurrencyCode
     var initialStatus: LifecycleStatus
+    var manufactureDate: String
+    var shelfMonths: String
     var packageDate: String
+    var openedDate: String
+    var paoMonths: String
     var cycle: ReplacementCycle?
 
     init(entry: InventoryEntry? = nil, item: OwnedItem? = nil, currency: CurrencyCode) {
@@ -28,6 +32,10 @@ struct ProductDraft: Sendable {
         price = item?.item.purchasePrice?.decimalString ?? ""
         self.currency = item?.item.purchasePrice?.currency ?? currency
         initialStatus = item?.item.lifecycleStatus ?? .unrecorded
+        manufactureDate = item?.item.manufactureDate?.isoString ?? ""
+        shelfMonths = item?.item.unopenedShelfMonths.map(String.init) ?? ""
+        openedDate = item?.item.openedDate?.isoString ?? ""
+        paoMonths = item?.item.paoMonths.map(String.init) ?? ""
         packageDate = item?.item.packagingExpDate?.isoString ?? ""
         cycle = product?.lensProfile?.replacementCycle
     }
@@ -51,7 +59,9 @@ struct ProductDraft: Sendable {
 
         let trimmed = price.trimmingCharacters(in: .whitespacesAndNewlines)
         let amount = trimmed.isEmpty ? nil : try MoneyCalculator.parse(decimalString: trimmed, currency: currency)
-        let exp = packageDate.isEmpty ? nil : try PureDate(isoString: packageDate)
+        let dates = try expiryDates()
+        let shelf = try positiveMonths(shelfMonths, label: "未开封保质期")
+        let pao = try positiveMonths(paoMonths, label: "开封后使用期限")
         if let existing {
             let input = UpdateProductInput(brandName: brand, categoryId: categoryID, editedName: name,
                                            explicitRefreshNameToSuggested: existing.product.isCustomName && name.isEmpty,
@@ -61,7 +71,11 @@ struct ProductDraft: Sendable {
             if let original {
                 var item = original.item
                 item.purchasePrice = amount
-                item.packagingExpDate = exp
+                item.manufactureDate = dates.manufactured
+                item.unopenedShelfMonths = shelf
+                item.packagingExpDate = dates.packaging
+                item.openedDate = dates.opened
+                item.paoMonths = pao
                 _ = try repo.updateProduct(id: productID, input: input, item: item,
                                            acquireChannel: original.record.acquireChannel, today: today)
             } else {
@@ -71,9 +85,30 @@ struct ProductDraft: Sendable {
             let product = CreateProductInput(id: productID, brandName: brand, categoryId: categoryID,
                                              editedName: name, shade: shade, lensProfile: profile)
             let item = try ProductItem(id: UUID().uuidString.lowercased(), productId: productID, purchasePrice: amount,
-                                       lifecycleStatus: initialStatus, packagingExpDate: exp)
+                                       lifecycleStatus: initialStatus, manufactureDate: dates.manufactured,
+                                       unopenedShelfMonths: shelf, packagingExpDate: dates.packaging,
+                                       openedDate: dates.opened, paoMonths: pao)
             _ = try repo.createProduct(product, firstItem: CreateProductItemInput(item: item, defaultCurrency: currency), today: today)
         }
+    }
+
+    func expiryDates() throws -> (manufactured: PureDate?, packaging: PureDate?, opened: PureDate?) {
+        func date(_ text: String) throws -> PureDate? {
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : try PureDate(isoString: text)
+        }
+        let dates = try (date(manufactureDate), date(packageDate), date(openedDate))
+        if let manufactured = dates.0, let opened = dates.2, opened < manufactured {
+            throw DomainError.openedDateBeforeManufactureDate(opened: opened, manufacture: manufactured)
+        }
+        return dates
+    }
+
+    private func positiveMonths(_ raw: String, label: String) throws -> Int? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        guard let months = Int(text), months > 0 else { throw ProductDraftError.invalidMonths(label) }
+        return months
     }
 }
 
@@ -122,8 +157,18 @@ struct ProductEditor: View {
                                 Text("未开封").tag(LifecycleStatus.unopened)
                             }
                         }
+                    }
+                    Section("有效期（选填）") {
+                        TextField("生产日期 YYYY-MM-DD", text: $draft.manufactureDate)
+                        TextField("未开封保质期（月）", text: $draft.shelfMonths).keyboardType(.numberPad)
                         TextField("包装到期日 YYYY-MM-DD", text: $draft.packageDate)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        if draft.initialStatus == .inUse || draft.initialStatus == .finished {
+                            TextField("开封日期 YYYY-MM-DD", text: $draft.openedDate)
+                        }
+                        TextField("开封后使用期限（月）", text: $draft.paoMonths).keyboardType(.numberPad)
+                        if dateConflict {
+                            Text("开封日期不能早于生产日期。").foregroundStyle(.red)
+                        }
                     }
                 }
                 if let failure { Text(failure).foregroundStyle(.red) }
@@ -139,10 +184,21 @@ struct ProductEditor: View {
                             do { try await model.save(draft); dismiss() }
                             catch { failure = error.localizedDescription; saving = false }
                         }
-                    }.disabled(draft.categoryID.isEmpty || saving).accessibilityIdentifier("saveProduct")
+                    }.disabled(draft.categoryID.isEmpty || dateConflict || saving).accessibilityIdentifier("saveProduct")
                 }
             }
             .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private var dateConflict: Bool {
+        do {
+            _ = try draft.expiryDates()
+            return false
+        } catch DomainError.openedDateBeforeManufactureDate {
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -177,8 +233,12 @@ private struct CategorySelector: View {
 
 private enum ProductDraftError: LocalizedError {
     case wouldRemoveLensProfile
+    case invalidMonths(String)
 
     var errorDescription: String? {
-        "这次修改会清除已有美瞳档案。请保留美瞳品类和更换周期。"
+        switch self {
+        case .wouldRemoveLensProfile: "这次修改会清除已有美瞳档案。请保留美瞳品类和更换周期。"
+        case let .invalidMonths(label): "\(label)请输入正整数月数。"
+        }
     }
 }

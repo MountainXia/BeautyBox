@@ -218,6 +218,37 @@ struct AtomicProductFormTests {
         #expect(stored.lastUsedAt == "2026-11-30T08:20:30Z")
     }
 
+    @Test("表单原子保存原始效期输入，日期冲突回滚且重开仍保留原值")
+    func expiryInputsSurviveReopen() throws {
+        let (directory, path) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let today = try PureDate(isoString: "2026-11-30")
+        let manufactured = try PureDate(isoString: "2026-10-01")
+        let category = "cat-seed-l3_mk_base_foundation"
+        do {
+            let db = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+            let products = GRDBProductRepository(database: db)
+            var item = try ProductItem(id: "expiry-item", productId: "expiry-product", lifecycleStatus: .inUse,
+                                       manufactureDate: manufactured, unopenedShelfMonths: 12, openedDate: today, paoMonths: 3)
+            _ = try products.createProduct(.init(id: "expiry-product", categoryId: category),
+                                           firstItem: .init(item: item), today: today)
+            item.openedDate = try PureDate(isoString: "2026-09-01")
+            #expect(throws: DomainError.self) {
+                try products.updateProduct(id: "expiry-product",
+                                           input: .init(categoryId: category, editedName: "应回滚"),
+                                           item: item, today: today)
+            }
+        }
+        let db = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+        let stored = try #require(try GRDBProductItemRepository(database: db).fetchItem(id: "expiry-item"))
+        #expect(stored.manufactureDate == "2026-10-01")
+        #expect(stored.openedDate == "2026-11-30")
+        #expect(stored.unopenedShelfMonths == 12)
+        #expect(stored.paoMonths == 3)
+        #expect(stored.computedExpiryDate == "2027-02-28")
+        #expect(try GRDBProductRepository(database: db).fetchProduct(id: "expiry-product")?.product.isCustomName == false)
+    }
+
     @Test("调整主档周期后，其他美瞳盒的推算日期同步更新并保留回收站状态")
     func lensCycleRefreshesSiblingBox() throws {
         let today = try PureDate(isoString: "2026-11-30")
