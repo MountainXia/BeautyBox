@@ -145,7 +145,13 @@ struct ProductDetail: View {
                     Text(entry.name).font(.title3.bold())
                     LabeledContent("品类", value: entry.aggregate.category.name)
                     if let brand = entry.aggregate.brand { LabeledContent("品牌", value: brand.name) }
-                    if let shade = entry.aggregate.product.shade { LabeledContent("色号", value: shade) }
+                    if let shade = entry.aggregate.product.shade {
+                        LabeledContent("色号", value: shade)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("色号")
+                            .accessibilityValue(shade)
+                            .accessibilityIdentifier("productDetailShade")
+                    }
                     if entry.items.isEmpty { Button("编辑主档") { edit(entry, nil) } }
                 }
                 ForEach(Array(entry.items.enumerated()), id: \.element.id) { offset, owned in

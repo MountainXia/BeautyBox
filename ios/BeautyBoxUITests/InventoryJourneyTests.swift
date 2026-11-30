@@ -28,8 +28,10 @@ final class InventoryJourneyTests: XCTestCase {
         let editShade = app.textFields["productShade"]
         editShade.tap()
         editShade.typeText(shade)
-        app.buttons["saveProduct"].tap()
-        XCTAssertTrue(app.staticTexts[shade].waitForExistence(timeout: 10))
+        let saveEdit = app.buttons["saveProduct"]
+        saveEdit.tap()
+        XCTAssertTrue(saveEdit.waitForNonExistence(timeout: 15), "编辑表单应在数据库保存完成后关闭")
+        assertShade(shade)
         app.buttons["pickCover"].tap()
         // CI seeds the simulator camera roll before running the suite.
         let photo = app.scrollViews.images.firstMatch
@@ -44,8 +46,14 @@ final class InventoryJourneyTests: XCTestCase {
         app.launch()
         app.tabBars.buttons["妆匣"].tap()
         openProduct(original)
-        XCTAssertTrue(app.staticTexts[shade].waitForExistence(timeout: 10))
+        assertShade(shade)
         XCTAssertTrue(app.images["productCover"].waitForExistence(timeout: 10))
+    }
+
+    private func assertShade(_ shade: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.descendants(matching: .any).matching(identifier: "productDetailShade").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "详情应显示已保存的色号", file: file, line: line)
+        XCTAssertEqual(row.value as? String, shade, file: file, line: line)
     }
 
     private func openProduct(_ name: String) {
