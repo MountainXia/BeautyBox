@@ -44,3 +44,11 @@ Linux 加载 Swift 环境后从仓库运行 `bash scripts/test-all.sh`。GitHub 
   - **环境限制**：Windows / Linux 环境无 Apple Xcode、iOS Simulator 与代码签名工具链，无法在本机执行 iOS 工程编译、Archive 打包、StoreKit 沙盒及 iCloud 实测。
 - **后期构建与发布阶段（Mac / Xcode）**：
   - 原生工程构建、模拟器与真机调试、iCloud Drive / StoreKit 2 沙盒实测、TestFlight 分发与 App Store 上架均需在 Mac / Xcode 环境中完成。
+
+### 恢复开发与备份巡检
+
+从 GitHub 克隆后检出 `codex/native-core`，先查看待办清单顶部，再加载 Swift Linux 环境并运行 `bash scripts/test-all.sh`。App 工程在 `ios/BeautyBox.xcodeproj`，共享方案为 `BeautyBox`。SwiftPM 使用 GRDB 7.12.0（Swift 6.1 或更新），Linux 验证使用 Swift 6.4.3。Mac 使用支持该工具链的 Xcode，签名时需要自己的 Apple 开发团队和设备授权。
+
+`bash scripts/check-git-backup-status.sh --json` 生成实时 Git 巡检记录。默认读取本地记录的远端引用，主动联网核对使用 `git ls-remote --heads origin`。巡检只列工作区与变更状态，不上传内容。Linux 用户级 `beautybox-git-check.timer` 每 30 分钟调用巡检；用 `systemctl --user list-timers beautybox-git-check.timer` 查看，用 `journalctl --user -u beautybox-git-check.service` 读日志。用 `systemctl --user disable --now beautybox-git-check.timer` 停止，用 `systemctl --user enable --now beautybox-git-check.timer` 恢复。换电脑时在检出目录运行 `bash scripts/install-git-check-timer.sh`；服务依赖用户 systemd 会话。
+
+恢复代理前先确认上个写入者已释放 worktree。需要暂停 ee 调度时，在待办记录标记已暂停，并创建其本地状态目录中的 `paused` 文件。状态目录为 `${XDG_STATE_HOME:-~/.local/state}/beautybox/<Git common dir 的 SHA-256 前 16 位>`。解除该文件后由接手代理显式启动下一个任务；当前已启动的单次调用按自身超时结束。脚本限制同一仓库并发 ee 调用并拦截递归入口。交接以最近 Git 提交及测试记录为准。
