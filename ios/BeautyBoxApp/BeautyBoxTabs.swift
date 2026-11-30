@@ -55,7 +55,7 @@ struct BeautyBoxTabs: View {
                 }
                 .searchable(text: $search, prompt: "搜索产品、品牌或品类")
                 .navigationTitle("妆匣")
-                .toolbar { Button { add = true } label: { Label("新增产品", systemImage: "plus") } }
+                .toolbar { Button { add = true } label: { Label("新增产品", systemImage: "plus") }.accessibilityIdentifier("newProduct") }
                 .navigationDestination(for: String.self) { ProductDetail(model: model, id: $0) }
             }.tabItem { Label("妆匣", systemImage: "shippingbox") }
             placeholder("妆容", icon: "paintbrush", description: "测试版暂未开放妆容记录")
@@ -134,11 +134,11 @@ struct ProductDetail: View {
                     if let cover {
                         Image(uiImage: cover).resizable().scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardRadius))
-                            .accessibilityLabel("产品封面")
+                            .accessibilityLabel("产品封面").accessibilityIdentifier("productCover")
                     }
                     PhotosPicker(selection: $picked, matching: .images) {
                         Label(importing ? "正在导入" : (cover == nil ? "添加封面照片" : "更换封面照片"), systemImage: "photo")
-                    }.disabled(importing)
+                    }.disabled(importing).accessibilityIdentifier("pickCover")
                     if let failure { Text(failure).foregroundStyle(.red) }
                 }
                 Section("产品") {
@@ -156,7 +156,7 @@ struct ProductDetail: View {
                         if let computed = owned.expiry.computedExpiryDate { LabeledContent("系统推算到期日", value: computed.isoString) }
                         LabeledContent("展示到期日", value: owned.expiry.effectiveExpiryDate?.isoString ?? "未记录")
                         if owned.expiry.needsReconfirmationPrompt { Text("原始日期已变更，请复核已确认的到期日。") }
-                        Button("编辑产品与本件信息") { edit(entry, owned) }
+                        Button("编辑产品与本件信息") { edit(entry, owned) }.accessibilityIdentifier("editItem")
                     }
                 }
             } else { ContentUnavailableView("无法找到产品", systemImage: "shippingbox") }

@@ -84,19 +84,20 @@ struct ProductEditor: View {
         NavigationStack {
             Form {
                 Section("产品") {
-                    Picker("品类", selection: $draft.categoryID) {
-                        Text("请选择").tag("")
-                        ForEach(model.categories, id: \.id) { category in Text(category.name).tag(category.id) }
-                    }.pickerStyle(.navigationLink)
+                    NavigationLink {
+                        CategorySelector(categories: model.categories, selection: $draft.categoryID)
+                    } label: {
+                        LabeledContent("品类", value: model.categories.first { $0.id == draft.categoryID }?.name ?? "请选择")
+                    }.accessibilityIdentifier("chooseCategory")
                     TextField("品牌（选填）", text: $draft.brand)
                     if !model.brands.isEmpty {
                         Menu("选择已有品牌") {
                             ForEach(model.brands, id: \.id) { brand in Button(brand.name) { draft.brand = brand.name } }
                         }
                     }
-                    TextField("色号（选填）", text: $draft.shade)
+                    TextField("色号（选填）", text: $draft.shade).accessibilityIdentifier("productShade")
                     TextField(suggestedName, text: $draft.name)
-                        .accessibilityLabel("产品名称")
+                        .accessibilityLabel("产品名称").accessibilityIdentifier("productName")
                     if let category = model.categories.first(where: { $0.id == draft.categoryID }),
                        (try? category.toDomainMeta().isLensCategory) == true {
                         Picker("更换周期", selection: $draft.cycle) {
@@ -134,7 +135,7 @@ struct ProductEditor: View {
                             do { try await model.save(draft); dismiss() }
                             catch { failure = error.localizedDescription; saving = false }
                         }
-                    }.disabled(draft.categoryID.isEmpty || saving)
+                    }.disabled(draft.categoryID.isEmpty || saving).accessibilityIdentifier("saveProduct")
                 }
             }
             .interactiveDismissDisabled(saving)
@@ -144,5 +145,27 @@ struct ProductEditor: View {
     private var suggestedName: String {
         let category = model.categories.first { $0.id == draft.categoryID }
         return ProductNameComposer.composeSuggestedName(brandName: draft.brand, leafCategoryName: category?.name, shade: draft.shade)
+    }
+}
+
+private struct CategorySelector: View {
+    let categories: [CategoryRecord]
+    @Binding var selection: String
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List(categories.filter { query.isEmpty || $0.name.localizedStandardContains(query) }, id: \.id) { category in
+            Button {
+                selection = category.id
+                dismiss()
+            } label: {
+                HStack {
+                    Text(category.name)
+                    Spacer()
+                    if selection == category.id { Image(systemName: "checkmark") }
+                }
+            }.accessibilityIdentifier("category-" + category.code)
+        }.searchable(text: $query, prompt: "搜索品类").navigationTitle("选择品类")
     }
 }

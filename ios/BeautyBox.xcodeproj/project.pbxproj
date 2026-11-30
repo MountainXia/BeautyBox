@@ -126,13 +126,13 @@
 		};
 		"0A3E27B8CA818264D75C8D81" = {
 			"isa" = "PBXGroup";
-			"children" = ("A8792157CB4F27FB949C035F");
+			"children" = ("A8792157CB4F27FB949C035F", "00444E2C37DD529B70E931A2");
 			"name" = "Products";
 			"sourceTree" = "<group>";
 		};
 		"E991C021ABBD2DA6DF032C23" = {
 			"isa" = "PBXGroup";
-			"children" = ("A172CEDCAE47474B615C54D5", "D58EFC4EC1AB298538E0F804", "449220523AECD374F3079DCF", "0A3E27B8CA818264D75C8D81");
+			"children" = ("A172CEDCAE47474B615C54D5", "48BA5869060C40ADB5964A48", "D58EFC4EC1AB298538E0F804", "449220523AECD374F3079DCF", "0A3E27B8CA818264D75C8D81");
 			"sourceTree" = "<group>";
 		};
 		"73EBF6644258C120893E685D" = {
@@ -226,6 +226,11 @@
 			"attributes" = {
 				"LastSwiftUpdateCheck" = "1600";
 				"LastUpgradeCheck" = "1600";
+				"TargetAttributes" = {
+					"3A0C9CEF9D8F3BC090274361" = {
+						"TestTargetID" = "34A04005BCAF206EEC990BD9";
+					};
+				};
 			};
 			"buildConfigurationList" = "76F8DEC3DFE0BDB465198890";
 			"compatibilityVersion" = "Xcode 14.0";
@@ -237,7 +242,93 @@
 			"productRefGroup" = "0A3E27B8CA818264D75C8D81";
 			"projectDirPath" = "";
 			"projectRoot" = "";
-			"targets" = ("34A04005BCAF206EEC990BD9");
+			"targets" = ("34A04005BCAF206EEC990BD9", "3A0C9CEF9D8F3BC090274361");
+		};
+		"E5E0C6697202EA49B14E85A0" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "InventoryJourneyTests.swift";
+			"sourceTree" = "<group>";
+		};
+		"48BA5869060C40ADB5964A48" = {
+			"isa" = "PBXGroup";
+			"children" = ("E5E0C6697202EA49B14E85A0");
+			"path" = "BeautyBoxUITests";
+			"sourceTree" = "<group>";
+		};
+		"00444E2C37DD529B70E931A2" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"includeInIndex" = "0";
+			"path" = "BeautyBoxUITests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"F31AC55C50A0A8FF7106EEB0" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "E5E0C6697202EA49B14E85A0";
+		};
+		"B2298129A58493C45A5D7D9A" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ("F31AC55C50A0A8FF7106EEB0");
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"22341BB87F410D35D057D37C" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.beautybox.native.uitests";
+				"PRODUCT_NAME" = "BeautyBoxUITests";
+				"TEST_TARGET_NAME" = "BeautyBox";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
+			};
+			"name" = "Debug";
+		};
+		"A188B1844D481F2A55033242" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.beautybox.native.uitests";
+				"PRODUCT_NAME" = "BeautyBoxUITests";
+				"TEST_TARGET_NAME" = "BeautyBox";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
+			};
+			"name" = "Release";
+		};
+		"A314C661E13AE4B085126114" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("22341BB87F410D35D057D37C", "A188B1844D481F2A55033242");
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"F168FCEC9242136A272F6D22" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "244210E48437B6556980A702";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "34A04005BCAF206EEC990BD9";
+			"remoteInfo" = "BeautyBox";
+		};
+		"5814A62814D3E05DA760B6C5" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "34A04005BCAF206EEC990BD9";
+			"targetProxy" = "F168FCEC9242136A272F6D22";
+		};
+		"3A0C9CEF9D8F3BC090274361" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "A314C661E13AE4B085126114";
+			"buildPhases" = ("B2298129A58493C45A5D7D9A");
+			"buildRules" = ();
+			"dependencies" = ("5814A62814D3E05DA760B6C5");
+			"name" = "BeautyBoxUITests";
+			"productName" = "BeautyBoxUITests";
+			"productReference" = "00444E2C37DD529B70E931A2";
+			"productType" = "com.apple.product-type.bundle.ui-testing";
 		};
 	};
 	"rootObject" = "244210E48437B6556980A702";
