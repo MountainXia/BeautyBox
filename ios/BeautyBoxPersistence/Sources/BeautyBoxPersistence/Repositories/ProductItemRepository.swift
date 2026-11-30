@@ -128,6 +128,11 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
             updatedAt: nowISO
         )
         // 保留已有的迁移溯源或回收站元数据，不被常规编辑抹掉
+        // 领域层只保存纯日期；编辑其他字段时保留历史使用记录的完整时间戳。
+        if let previousUsage = oldRecord.lastUsedAt,
+           String(previousUsage.prefix(10)) == item.lastUsedAt?.isoString {
+            updated.lastUsedAt = previousUsage
+        }
         updated.migrationLegacyStatus = oldRecord.migrationLegacyStatus
         updated.migrationReviewStatus = oldRecord.migrationReviewStatus
         updated.migrationAuditJson = oldRecord.migrationAuditJson

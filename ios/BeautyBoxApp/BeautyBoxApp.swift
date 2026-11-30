@@ -63,7 +63,7 @@ struct AppStorageServices: Sendable {
         guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
         let database = try BeautyBoxDatabase.openV1(atPath: directory.appendingPathComponent("BeautyBox.sqlite").path,
                                                      databaseDirectory: resources)
-        let media = try ProductMediaStore(database: database, directory: directory.appendingPathComponent("Media", isDirectory: true))
+        let media = ProductMediaStore(database: database, directory: directory.appendingPathComponent("Media", isDirectory: true))
         return Self(database: database, media: media)
     }
 }

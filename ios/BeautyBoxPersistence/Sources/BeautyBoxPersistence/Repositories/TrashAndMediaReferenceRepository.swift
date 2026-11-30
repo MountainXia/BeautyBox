@@ -509,7 +509,7 @@ public final class GRDBTrashRepository: TrashAndMediaReferenceRepository, Sendab
         ) ?? 0
     }
 
-    private static func enqueueUnreferencedAssets(
+    static func enqueueUnreferencedAssets(
         in db: Database,
         assetIds: Set<String>,
         nowISO: String
@@ -552,7 +552,7 @@ public final class GRDBTrashRepository: TrashAndMediaReferenceRepository, Sendab
         return newlyAdded
     }
 
-    private static func loadCleanupQueue(in db: Database) throws -> [PendingMediaCleanupTask] {
+    static func loadCleanupQueue(in db: Database) throws -> [PendingMediaCleanupTask] {
         guard let valueJson = try String.fetchOne(
             db,
             sql: "SELECT value_json FROM app_settings WHERE key = ?;",
@@ -565,7 +565,7 @@ public final class GRDBTrashRepository: TrashAndMediaReferenceRepository, Sendab
         return try JSONDecoder().decode([PendingMediaCleanupTask].self, from: data)
     }
 
-    private static func saveCleanupQueue(
+    static func saveCleanupQueue(
         in db: Database,
         queue: [PendingMediaCleanupTask],
         nowISO: String

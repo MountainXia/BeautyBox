@@ -203,13 +203,19 @@ struct AtomicProductFormTests {
             }
             #expect(try products.fetchProduct(id: "other") == nil)
             #expect(try GRDBBrandRepository(database: db).fetchAll().isEmpty)
-            let changed = try ProductItem(id: "item", productId: "p", batchCode: "new")
+            try db.write { connection in
+                try connection.execute(sql: "UPDATE product_items SET last_used_at = ? WHERE id = ?",
+                                       arguments: ["2026-11-30T08:20:30Z", "item"])
+            }
+            let changed = try ProductItem(id: "item", productId: "p", lastUsedAt: today, batchCode: "new")
             _ = try products.updateProduct(id: "p", input: .init(categoryId: category, editedName: "新名称"),
                                            item: changed, today: today)
         }
         let reopened = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
         #expect(try GRDBProductRepository(database: reopened).listActiveProducts().first?.product.name == "新名称")
-        #expect(try GRDBProductItemRepository(database: reopened).listItems(productId: "p").first?.batchCode == "new")
+        let stored = try #require(GRDBProductItemRepository(database: reopened).listItems(productId: "p").first)
+        #expect(stored.batchCode == "new")
+        #expect(stored.lastUsedAt == "2026-11-30T08:20:30Z")
     }
 
     @Test("回收站实物拦截陈旧表单并回滚主档更新")
