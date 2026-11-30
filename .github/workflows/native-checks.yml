@@ -51,18 +51,27 @@ jobs:
           DEVICE_ID: ${{ steps.device.outputs.id }}
         run: |
           set -o pipefail
-          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO build-for-testing | tee "$RUNNER_TEMP/bb-compile.log"
+          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee "$RUNNER_TEMP/bb-compile.log"
       - name: Verify editing, photo import and persistence after relaunch
         env:
           DEVICE_ID: ${{ steps.device.outputs.id }}
         run: |
           set -o pipefail
-          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO test-without-building | tee "$RUNNER_TEMP/bb-ui-test.log"
+          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |
           for log in "$RUNNER_TEMP/bb-compile.log" "$RUNNER_TEMP/bb-ui-test.log"; do
             if [[ -f "$log" ]]; then
-              grep -E 'error:|failed|The following build commands failed:' "$log" | tail -20 || true
+              python3 - "$log" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          log = Path(sys.argv[1])
+          errors = [line.strip() for line in log.read_text(errors="replace").splitlines()
+                    if "error:" in line.lower()]
+          for line in dict.fromkeys(errors[:8]):
+              escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=Xcode {log.stem}::{escaped}")
+          PYTHON
             fi
           done
