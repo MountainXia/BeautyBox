@@ -1,0 +1,148 @@
+import SwiftUI
+import BeautyBoxCore
+import BeautyBoxPersistence
+
+struct ProductDraft: Sendable {
+    let entry: InventoryEntry?
+    let original: OwnedItem?
+    let productID: String
+    var categoryID: String
+    var brand: String
+    var shade: String
+    var name: String
+    var price: String
+    var currency: CurrencyCode
+    var initialStatus: LifecycleStatus
+    var packageDate: String
+    var cycle: ReplacementCycle?
+
+    init(entry: InventoryEntry? = nil, item: OwnedItem? = nil, currency: CurrencyCode) {
+        self.entry = entry
+        original = item
+        productID = entry?.id ?? UUID().uuidString.lowercased()
+        categoryID = entry?.aggregate.category.id ?? ""
+        let product = entry?.aggregate.product
+        brand = product?.brandName ?? ""
+        shade = product?.shade ?? ""
+        name = product?.isCustomName == true ? product?.name ?? "" : ""
+        price = item?.item.purchasePrice?.decimalString ?? ""
+        self.currency = item?.item.purchasePrice?.currency ?? currency
+        initialStatus = item?.item.lifecycleStatus ?? .unrecorded
+        packageDate = item?.item.packagingExpDate?.isoString ?? ""
+        cycle = product?.lensProfile?.replacementCycle
+    }
+
+    func persist(in database: BeautyBoxDatabase) throws {
+        let repo = GRDBProductRepository(database: database)
+        let today = try InventoryModel.today()
+        let existing = entry?.aggregate
+        let category = try GRDBCategoryRepository(database: database).fetchById(categoryID)
+        let lens = try category?.toDomainMeta().isLensCategory == true
+        var profile = existing?.product.lensProfile
+        if lens, profile?.replacementCycle != cycle {
+            profile = cycle.map { ProductLensProfile(replacementCycle: $0, baseCurveMm: profile?.baseCurveMm,
+                                                     diameterMm: profile?.diameterMm, waterContentPercent: profile?.waterContentPercent,
+                                                     packPieceCount: profile?.packPieceCount, colorPattern: profile?.colorPattern) }
+        } else if !lens { profile = nil }
+
+        let trimmed = price.trimmingCharacters(in: .whitespacesAndNewlines)
+        let amount = trimmed.isEmpty ? nil : try MoneyCalculator.parse(decimalString: trimmed, currency: currency)
+        let exp = packageDate.isEmpty ? nil : try PureDate(isoString: packageDate)
+        if let existing {
+            let input = UpdateProductInput(brandName: brand, categoryId: categoryID, editedName: name,
+                                           explicitRefreshNameToSuggested: existing.product.isCustomName && name.isEmpty,
+                                           shade: shade, spec: existing.product.spec, lensProfile: profile,
+                                           notesPrivate: existing.notesPrivate, categoryAttrsSchemaVer: existing.categoryAttrsSchemaVer,
+                                           categoryAttrsJson: existing.categoryAttrsJson)
+            if let original {
+                var item = original.item
+                item.purchasePrice = amount
+                item.packagingExpDate = exp
+                _ = try repo.updateProduct(id: productID, input: input, item: item,
+                                           acquireChannel: original.record.acquireChannel, today: today)
+            } else {
+                _ = try repo.updateProduct(id: productID, input: input)
+            }
+        } else {
+            let product = CreateProductInput(id: productID, brandName: brand, categoryId: categoryID,
+                                             editedName: name, shade: shade, lensProfile: profile)
+            let item = try ProductItem(id: UUID().uuidString.lowercased(), productId: productID, purchasePrice: amount,
+                                       lifecycleStatus: initialStatus, packagingExpDate: exp)
+            _ = try repo.createProduct(product, firstItem: CreateProductItemInput(item: item, defaultCurrency: currency), today: today)
+        }
+    }
+}
+
+struct ProductEditor: View {
+    let model: InventoryModel
+    @State var draft: ProductDraft
+    @State private var saving = false
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("产品") {
+                    Picker("品类", selection: $draft.categoryID) {
+                        Text("请选择").tag("")
+                        ForEach(model.categories, id: \.id) { category in Text(category.name).tag(category.id) }
+                    }.pickerStyle(.navigationLink)
+                    TextField("品牌（选填）", text: $draft.brand)
+                    if !model.brands.isEmpty {
+                        Menu("选择已有品牌") {
+                            ForEach(model.brands, id: \.id) { brand in Button(brand.name) { draft.brand = brand.name } }
+                        }
+                    }
+                    TextField("色号（选填）", text: $draft.shade)
+                    TextField(suggestedName, text: $draft.name)
+                        .accessibilityLabel("产品名称")
+                    if let category = model.categories.first(where: { $0.id == draft.categoryID }),
+                       (try? category.toDomainMeta().isLensCategory) == true {
+                        Picker("更换周期", selection: $draft.cycle) {
+                            Text("未记录").tag(nil as ReplacementCycle?)
+                            ForEach(ReplacementCycle.allCases, id: \.self) { Text($0.displayName).tag(Optional($0)) }
+                        }
+                    }
+                }
+                if draft.original != nil || draft.entry == nil {
+                    Section("单件信息") {
+                        TextField("购买金额（选填）", text: $draft.price).keyboardType(.decimalPad)
+                        Picker("币种", selection: $draft.currency) {
+                            ForEach(CurrencyCode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        }
+                        if draft.entry == nil {
+                            Picker("状态", selection: $draft.initialStatus) {
+                                Text("未记录").tag(LifecycleStatus.unrecorded)
+                                Text("未开封").tag(LifecycleStatus.unopened)
+                            }
+                        }
+                        TextField("包装到期日 YYYY-MM-DD", text: $draft.packageDate)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .navigationTitle(draft.entry == nil ? "新增产品" : "编辑产品")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        saving = true
+                        Task {
+                            do { try await model.save(draft); dismiss() }
+                            catch { failure = error.localizedDescription; saving = false }
+                        }
+                    }.disabled(draft.categoryID.isEmpty || saving)
+                }
+            }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private var suggestedName: String {
+        let category = model.categories.first { $0.id == draft.categoryID }
+        return ProductNameComposer.composeSuggestedName(brandName: draft.brand, leafCategoryName: category?.name, shade: draft.shade)
+    }
+}

@@ -1,0 +1,244 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = "1";
+	"classes" = {
+	};
+	"objectVersion" = "56";
+	"objects" = {
+		"6AA459B2DA1880827835B0D9" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "BeautyBoxApp.swift";
+			"sourceTree" = "<group>";
+		};
+		"DCC8FA8F5CA3DA6287C6F08B" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "BeautyBoxTabs.swift";
+			"sourceTree" = "<group>";
+		};
+		"A405F2DD155AEF312A78B929" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "InventoryModel.swift";
+			"sourceTree" = "<group>";
+		};
+		"90C281B5BF31DD013D2BC25C" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "ProductEditor.swift";
+			"sourceTree" = "<group>";
+		};
+		"EE3736FBD115447F654EC64E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "6AA459B2DA1880827835B0D9";
+		};
+		"AA68C2D5AD627D8D1B6BAC59" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "DCC8FA8F5CA3DA6287C6F08B";
+		};
+		"A9D324735D4903F7B09E8CE0" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A405F2DD155AEF312A78B929";
+		};
+		"AEC6BDC29A7D190B2547B798" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "90C281B5BF31DD013D2BC25C";
+		};
+		"878A52FC5FF6A57D50B7B870" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ("EE3736FBD115447F654EC64E", "AA68C2D5AD627D8D1B6BAC59", "A9D324735D4903F7B09E8CE0", "AEC6BDC29A7D190B2547B798");
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A172CEDCAE47474B615C54D5" = {
+			"isa" = "PBXGroup";
+			"children" = ("6AA459B2DA1880827835B0D9", "DCC8FA8F5CA3DA6287C6F08B", "A405F2DD155AEF312A78B929", "90C281B5BF31DD013D2BC25C");
+			"path" = "BeautyBoxApp";
+			"sourceTree" = "<group>";
+		};
+		"D58EFC4EC1AB298538E0F804" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "folder";
+			"name" = "migrations";
+			"path" = "../database/migrations";
+			"sourceTree" = "<group>";
+		};
+		"449220523AECD374F3079DCF" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "folder";
+			"name" = "seeds";
+			"path" = "../database/seeds";
+			"sourceTree" = "<group>";
+		};
+		"A1B0007AB31296938C5FCF67" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "D58EFC4EC1AB298538E0F804";
+		};
+		"7242A238404F58733D28DF9B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "449220523AECD374F3079DCF";
+		};
+		"41D311A605520FC7B8B9A980" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ("A1B0007AB31296938C5FCF67", "7242A238404F58733D28DF9B");
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"62F580AC675F365D1C4C9D24" = {
+			"isa" = "XCLocalSwiftPackageReference";
+			"relativePath" = "BeautyBoxCore";
+		};
+		"0F992EC9D76094B31020A02F" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"package" = "62F580AC675F365D1C4C9D24";
+			"productName" = "BeautyBoxCore";
+		};
+		"414B2F298CE24A4E488923B5" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "0F992EC9D76094B31020A02F";
+		};
+		"6F250CC2C17FFBACB19AADF9" = {
+			"isa" = "XCLocalSwiftPackageReference";
+			"relativePath" = "BeautyBoxPersistence";
+		};
+		"88D582A2F30426098F2732F5" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"package" = "6F250CC2C17FFBACB19AADF9";
+			"productName" = "BeautyBoxPersistence";
+		};
+		"EE3AC3615D2AB1D1811D4A6C" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "88D582A2F30426098F2732F5";
+		};
+		"E2AA269EB967A8853A258BFA" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ("414B2F298CE24A4E488923B5", "EE3AC3615D2AB1D1811D4A6C");
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A8792157CB4F27FB949C035F" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = "0";
+			"path" = "BeautyBox.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"0A3E27B8CA818264D75C8D81" = {
+			"isa" = "PBXGroup";
+			"children" = ("A8792157CB4F27FB949C035F");
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		"E991C021ABBD2DA6DF032C23" = {
+			"isa" = "PBXGroup";
+			"children" = ("A172CEDCAE47474B615C54D5", "D58EFC4EC1AB298538E0F804", "449220523AECD374F3079DCF", "0A3E27B8CA818264D75C8D81");
+			"sourceTree" = "<group>";
+		};
+		"73EBF6644258C120893E685D" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"SWIFT_VERSION" = "5.0";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+			};
+			"name" = "Debug";
+		};
+		"0B0C687DF8B6B8DC790B519C" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"SWIFT_VERSION" = "5.0";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+			};
+			"name" = "Release";
+		};
+		"76F8DEC3DFE0BDB465198890" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("73EBF6644258C120893E685D", "0B0C687DF8B6B8DC790B519C");
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"6C7EFF6369083C8E1F2B1994" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "BeautyBox";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.beautybox.native";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "妆匣";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "0.1";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks");
+			};
+			"name" = "Debug";
+		};
+		"DD75E2CB1C510A828AC72D96" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "BeautyBox";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.beautybox.native";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "妆匣";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "0.1";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks");
+			};
+			"name" = "Release";
+		};
+		"1B672BF3DA427763BF644BE3" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("6C7EFF6369083C8E1F2B1994", "DD75E2CB1C510A828AC72D96");
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"34A04005BCAF206EEC990BD9" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "1B672BF3DA427763BF644BE3";
+			"buildPhases" = ("878A52FC5FF6A57D50B7B870", "E2AA269EB967A8853A258BFA", "41D311A605520FC7B8B9A980");
+			"buildRules" = ();
+			"dependencies" = ();
+			"name" = "BeautyBox";
+			"packageProductDependencies" = ("0F992EC9D76094B31020A02F", "88D582A2F30426098F2732F5");
+			"productName" = "BeautyBox";
+			"productReference" = "A8792157CB4F27FB949C035F";
+			"productType" = "com.apple.product-type.application";
+		};
+		"244210E48437B6556980A702" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"LastSwiftUpdateCheck" = "1600";
+				"LastUpgradeCheck" = "1600";
+			};
+			"buildConfigurationList" = "76F8DEC3DFE0BDB465198890";
+			"compatibilityVersion" = "Xcode 14.0";
+			"developmentRegion" = "zh-Hans";
+			"hasScannedForEncodings" = "0";
+			"knownRegions" = ("zh-Hans", "en", "Base");
+			"mainGroup" = "E991C021ABBD2DA6DF032C23";
+			"packageReferences" = ("62F580AC675F365D1C4C9D24", "6F250CC2C17FFBACB19AADF9");
+			"productRefGroup" = "0A3E27B8CA818264D75C8D81";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = ("34A04005BCAF206EEC990BD9");
+		};
+	};
+	"rootObject" = "244210E48437B6556980A702";
+}

@@ -1,0 +1,201 @@
+import SwiftUI
+import PhotosUI
+import BeautyBoxCore
+import BeautyBoxPersistence
+
+enum DesignTokens {
+    static let rose = Color(red: 0.616, green: 0.408, blue: 0.396)
+    static let cardRadius: CGFloat = 16
+}
+
+struct BeautyBoxTabs: View {
+    @Bindable var model: InventoryModel
+    @State private var add = false
+    @State private var search = ""
+    @State private var showCurrencies = false
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        TabView {
+            NavigationStack {
+                List {
+                    Section("我的妆匣") {
+                        LabeledContent("当前持有", value: "\(model.entries.reduce(0) { $0 + $1.aggregate.activeItemCount }) 件")
+                        if let spending = model.spending {
+                            Button { showCurrencies = true } label: {
+                                LabeledContent("累计购买 · \(spending.primaryCurrency.rawValue)", value: spending.primaryTotal.displayString)
+                            }
+                        }
+                        Button { add = true } label: { Label("新增产品", systemImage: "plus.circle") }
+                    }
+                    Section("临期与过期") {
+                        let alerts = model.entries.filter { entry in
+                            entry.items.contains { !$0.expiry.isActiveAlertSuppressed && [.expiringSoon, .expired].contains($0.expiry.status) }
+                        }
+                        if alerts.isEmpty { Text("当前没有临期或过期提醒").foregroundStyle(.secondary) }
+                        rows(alerts)
+                    }
+                    Section("分类分布") {
+                        let groups = Dictionary(grouping: model.entries, by: { $0.aggregate.category.name })
+                        ForEach(groups.keys.sorted(), id: \.self) { category in
+                            LabeledContent(category, value: "\(groups[category, default: []].reduce(0) { $0 + $1.aggregate.activeItemCount }) 件")
+                        }
+                    }
+                }
+                .navigationTitle("首页")
+                .navigationDestination(for: String.self) { ProductDetail(model: model, id: $0) }
+            }.tabItem { Label("首页", systemImage: "house") }
+            NavigationStack {
+                List {
+                    if model.entries.isEmpty {
+                        ContentUnavailableView("妆匣里还没有产品", systemImage: "shippingbox", description: Text("轻点右上角加号，记录第一件产品。"))
+                    } else {
+                        rows(model.entries.filter { search.isEmpty || [$0.name, $0.aggregate.category.name, $0.aggregate.brand?.name ?? ""].contains { $0.localizedStandardContains(search) } })
+                    }
+                }
+                .searchable(text: $search, prompt: "搜索产品、品牌或品类")
+                .navigationTitle("妆匣")
+                .toolbar { Button { add = true } label: { Label("新增产品", systemImage: "plus") } }
+                .navigationDestination(for: String.self) { ProductDetail(model: model, id: $0) }
+            }.tabItem { Label("妆匣", systemImage: "shippingbox") }
+            placeholder("妆容", icon: "paintbrush", description: "测试版暂未开放妆容记录")
+            placeholder("日常", icon: "calendar", description: "测试版暂未开放日常记录")
+            NavigationStack {
+                Form {
+                    Picker("首页主币种", selection: Binding(get: { model.spending?.primaryCurrency ?? .cny },
+                                                         set: { value in Task { await model.selectCurrency(value) } })) {
+                        ForEach(CurrencyCode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    LabeledContent("数据存储", value: "本机私有空间")
+                }.navigationTitle("我的")
+            }.tabItem { Label("我的", systemImage: "person") }
+        }
+        .tint(DesignTokens.rose)
+        .sheet(isPresented: $add) { ProductEditor(model: model, draft: ProductDraft(currency: model.spending?.primaryCurrency ?? .cny)) }
+        .sheet(isPresented: $showCurrencies) {
+            NavigationStack {
+                List {
+                    if let spending = model.spending {
+                        LabeledContent(spending.primaryCurrency.rawValue, value: spending.primaryTotal.displayString)
+                        ForEach(spending.otherCurrencyTotals, id: \.currency) {
+                            LabeledContent($0.currency.rawValue, value: $0.totalAmount.displayString)
+                        }
+                    }
+                }.navigationTitle("各币种购买金额")
+                .toolbar { Button("完成") { showCurrencies = false } }
+            }.presentationDetents([.medium, .large])
+        }
+        .alert("妆匣", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
+            Button("好") { model.message = nil }
+        } message: { Text(model.message ?? "") }
+        .onChange(of: phase) { _, state in
+            if state == .active {
+                Task { do { try await model.reload() } catch { model.message = error.localizedDescription } }
+            }
+        }
+    }
+
+    private func rows(_ entries: [InventoryEntry]) -> some View {
+        ForEach(entries) { entry in
+            NavigationLink(value: entry.id) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(entry.name).font(.headline)
+                    Text("\(entry.aggregate.category.name) · \(entry.aggregate.activeItemCount) 件持有")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func placeholder(_ name: String, icon: String, description: String) -> some View {
+        NavigationStack { ContentUnavailableView(description, systemImage: icon).navigationTitle(name) }
+            .tabItem { Label(name, systemImage: icon) }
+    }
+}
+
+private struct EditorRoute: Identifiable {
+    let id = UUID()
+    var draft: ProductDraft
+}
+
+struct ProductDetail: View {
+    let model: InventoryModel
+    let id: String
+    @State private var route: EditorRoute?
+    @State private var picked: PhotosPickerItem?
+    @State private var cover: UIImage?
+    @State private var importing = false
+    @State private var failure: String?
+
+    var body: some View {
+        List {
+            if let entry = model.entries.first(where: { $0.id == id }) {
+                Section {
+                    if let cover {
+                        Image(uiImage: cover).resizable().scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardRadius))
+                            .accessibilityLabel("产品封面")
+                    }
+                    PhotosPicker(selection: $picked, matching: .images) {
+                        Label(importing ? "正在导入" : (cover == nil ? "添加封面照片" : "更换封面照片"), systemImage: "photo")
+                    }.disabled(importing)
+                    if let failure { Text(failure).foregroundStyle(.red) }
+                }
+                Section("产品") {
+                    Text(entry.name).font(.title3.bold())
+                    LabeledContent("品类", value: entry.aggregate.category.name)
+                    if let brand = entry.aggregate.brand { LabeledContent("品牌", value: brand.name) }
+                    if let shade = entry.aggregate.product.shade { LabeledContent("色号", value: shade) }
+                    if entry.items.isEmpty { Button("编辑主档") { edit(entry, nil) } }
+                }
+                ForEach(Array(entry.items.enumerated()), id: \.element.id) { offset, owned in
+                    Section("第 \(offset + 1) 件") {
+                        LabeledContent("状态", value: statusName(owned.item.lifecycleStatus))
+                        if let money = owned.item.purchasePrice { LabeledContent("购买金额", value: money.displayString) }
+                        if let confirmed = owned.expiry.confirmedExpiryDate { LabeledContent("用户确认到期日", value: confirmed.isoString) }
+                        if let computed = owned.expiry.computedExpiryDate { LabeledContent("系统推算到期日", value: computed.isoString) }
+                        LabeledContent("展示到期日", value: owned.expiry.effectiveExpiryDate?.isoString ?? "未记录")
+                        if owned.expiry.needsReconfirmationPrompt { Text("原始日期已变更，请复核已确认的到期日。") }
+                        Button("编辑产品与本件信息") { edit(entry, owned) }
+                    }
+                }
+            } else { ContentUnavailableView("无法找到产品", systemImage: "shippingbox") }
+        }
+        .navigationTitle("产品详情")
+        .sheet(item: $route) { ProductEditor(model: model, draft: $0.draft) }
+        .task(id: id) { await loadCover() }
+        .onChange(of: picked) { _, photo in
+            guard let photo else { return }
+            importing = true
+            Task {
+                defer { importing = false; picked = nil }
+                do {
+                    guard let bytes = try await photo.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
+                    try await model.services.media.replaceCover(productId: id, imageData: bytes)
+                    await loadCover()
+                } catch { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func edit(_ entry: InventoryEntry, _ item: OwnedItem?) {
+        route = EditorRoute(draft: ProductDraft(entry: entry, item: item, currency: model.spending?.primaryCurrency ?? .cny))
+    }
+
+    private func loadCover() async {
+        do {
+            let url = try await model.services.media.coverURL(productId: id)
+            cover = url.flatMap { UIImage(contentsOfFile: $0.path) }
+            failure = nil
+        } catch { failure = error.localizedDescription }
+    }
+
+    private func statusName(_ status: LifecycleStatus) -> String {
+        switch status {
+        case .unrecorded: "未记录"
+        case .unopened: "未开封"
+        case .inUse: "使用中"
+        case .finished: "已用完"
+        }
+    }
+}
