@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 final class InventoryJourneyTests: XCTestCase {
@@ -48,34 +49,57 @@ final class InventoryJourneyTests: XCTestCase {
     private func selectPhotoFromPicker(file: StaticString = #filePath, line: UInt = #line) {
         let navigationBar = app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["照片", "Photos"])).firstMatch
         XCTAssertTrue(navigationBar.waitForExistence(timeout: 15), "应呈现系统照片面板", file: file, line: line)
-        let assetLabel = NSPredicate(format: "label MATCHES[c] %@", "(Photo|照片|相片|图片|图像|Image)[,，:： 、].+")
-        let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline {
-            if let asset = app.descendants(matching: .any).matching(assetLabel).allElementsBoundByIndex
-                .first(where: { $0.isHittable && isThumbnail($0, below: navigationBar.frame.maxY) }) {
-                asset.tap()
+        let deadline = Date().addingTimeInterval(25)
+        let viewport = app.frame
+        let toolbarEnd = (navigationBar.frame.maxY - viewport.minY) / viewport.height
+        var lastScreenshot = XCUIScreen.main.screenshot()
+        repeat {
+            lastScreenshot = XCUIScreen.main.screenshot()
+            if let image = lastScreenshot.image.cgImage,
+               let point = fixtureCenter(in: image, below: toolbarEnd) {
+                app.coordinate(withNormalizedOffset: point).tap()
                 return
             }
-            if let thumbnail = (app.images.allElementsBoundByIndex + app.cells.allElementsBoundByIndex)
-                .first(where: { $0.isHittable && isThumbnail($0, below: navigationBar.frame.maxY) }) {
-                thumbnail.tap()
-                return
-            }
-            Thread.sleep(forTimeInterval: 0.4)
-        }
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "System photo picker"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
-        let hierarchy = app.debugDescription.split(separator: "\n")
-        let elements = hierarchy.suffix(40).joined(separator: " | ")
-        XCTFail("找不到可点击的相册照片。选图元素：\(elements)", file: file, line: line)
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        let attachment = XCTAttachment(screenshot: lastScreenshot)
+        attachment.name = "System photo picker"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTFail("系统选图面板已打开，但截图没有显示 CI 投放的洋红色合成照片。", file: file, line: line)
     }
 
-    private func isThumbnail(_ element: XCUIElement, below toolbar: CGFloat) -> Bool {
-        let frame = element.frame
-        return frame.minY >= toolbar && (48...180).contains(frame.width)
-            && (48...180).contains(frame.height) && abs(frame.width - frame.height) <= 12
+    /// The CI-only solid magenta fixture remains recognizable even when Photos
+    /// exposes its thumbnails as private accessibility elements.
+    private func fixtureCenter(in image: CGImage, below toolbar: CGFloat) -> CGVector? {
+        let width = 100
+        let height = Int((Double(image.height) / Double(image.width) * Double(width)).rounded())
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let rendered = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let colors = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: buffer.baseAddress, width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: width * 4, space: colors,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard rendered else { return nil }
+        func matches(_ x: Int, _ y: Int) -> Bool {
+            let i = (y * width + x) * 4
+            return pixels[i] >= 220 && pixels[i + 1] <= 40 && (145...205).contains(pixels[i + 2])
+        }
+        // Require a filled neighborhood so text, icons and single pixels are excluded.
+        var matchesInGrid: [CGPoint] = []
+        for y in max(3, Int(toolbar * CGFloat(height)) + 3)..<Int(0.86 * Double(height)) {
+            for x in 3..<(width - 3) {
+                if (-3...3).allSatisfy({ dy in (-3...3).allSatisfy { dx in matches(x + dx, y + dy) } }) {
+                    matchesInGrid.append(CGPoint(x: x, y: y))
+                }
+            }
+        }
+        guard matchesInGrid.count >= 16 else { return nil }
+        let center = matchesInGrid[matchesInGrid.count / 2]
+        return CGVector(dx: (center.x + 0.5) / CGFloat(width), dy: (center.y + 0.5) / CGFloat(height))
     }
 
     private func assertCover(file: StaticString = #filePath, line: UInt = #line) {

@@ -85,8 +85,8 @@ jobs:
           from pathlib import Path
           def chunk(tag, data):
               return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
-          pixels = (bytes([0]) + bytes([180, 90, 110]) * 64) * 64
-          header = struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)
+          pixels = (bytes([0]) + bytes([250, 0, 175]) * 512) * 512
+          header = struct.pack(">IIBBBBB", 512, 512, 8, 2, 0, 0, 0)
           Path(sys.argv[1]).write_bytes(bytes.fromhex("89504e470d0a1a0a") + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
           PYTHON
           xcrun simctl addmedia "$DEVICE_ID" "$fixture"
