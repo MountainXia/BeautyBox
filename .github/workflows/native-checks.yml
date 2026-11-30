@@ -48,7 +48,7 @@ jobs:
           DEVICE_ID: ${{ steps.device.outputs.id }}
         run: |
           set -o pipefail
-          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee "$RUNNER_TEMP/bb-compile.log"
+          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" build-for-testing 2>&1 | tee "$RUNNER_TEMP/bb-compile.log"
       - name: Boot simulator and seed its photo library
         timeout-minutes: 8
         env:
@@ -73,7 +73,7 @@ jobs:
           DEVICE_ID: ${{ steps.device.outputs.id }}
         run: |
           set -o pipefail
-          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
+          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |
