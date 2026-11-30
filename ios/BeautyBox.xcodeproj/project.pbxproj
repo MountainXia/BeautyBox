@@ -186,6 +186,7 @@
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "BeautyBox";
+				"SWIFT_ENABLE_EXPLICIT_MODULES" = "NO";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "app.beautybox.native";
 				"CODE_SIGN_STYLE" = "Automatic";
 				"GENERATE_INFOPLIST_FILE" = "YES";
@@ -205,6 +206,7 @@
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "BeautyBox";
+				"SWIFT_ENABLE_EXPLICIT_MODULES" = "NO";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "app.beautybox.native";
 				"CODE_SIGN_STYLE" = "Automatic";
 				"GENERATE_INFOPLIST_FILE" = "YES";

@@ -77,6 +77,12 @@ jobs:
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |
+          modules=$(find "$RUNNER_TEMP/bb-build" -type d -name 'BeautyBox*.swiftmodule' -print 2>/dev/null || true)
+          if [[ -n "$modules" ]]; then
+            while IFS= read -r module; do
+              echo "::notice title=Built Swift module::${module#"$RUNNER_TEMP"/}"
+            done <<< "$modules"
+          fi
           for log in "$RUNNER_TEMP/bb-package.log" "$RUNNER_TEMP/bb-compile.log" "$RUNNER_TEMP/bb-ui-test.log"; do
             if [[ -f "$log" ]]; then
               python3 - "$log" <<'PYTHON'
