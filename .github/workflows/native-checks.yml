@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   regression:
-    if: github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch'
+    if: github.event.repository.private == false || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -22,7 +22,7 @@ jobs:
       - run: swift --version
       - run: bash scripts/test-all.sh
   simulator:
-    if: (github.event_name == 'push' && github.event.repository.visibility == 'public') || inputs.simulator
+    if: (github.event_name == 'push' && github.event.repository.private == false) || inputs.simulator
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -32,11 +32,16 @@ jobs:
         run: |
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for rt,devices in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in devices if "iPhone" in d["name"]))')
           xcrun simctl boot "$device"
-          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO build
-          app="$RUNNER_TEMP/bb-build/Build/Products/Debug-iphonesimulator/BeautyBox.app"
-          id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
           xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" "$app"
-          xcrun simctl launch "$device" "$id"
-          xcrun simctl terminate "$device" "$id"
-          xcrun simctl launch "$device" "$id"
+          fixture="$RUNNER_TEMP/beautybox-test.png"
+          python3 - "$fixture" <<'PYTHON'
+          import struct, sys, zlib
+          from pathlib import Path
+          def chunk(tag, data):
+              return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+          pixels = (bytes([0]) + bytes([180, 90, 110]) * 64) * 64
+          header = struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)
+          Path(sys.argv[1]).write_bytes(bytes.fromhex("89504e470d0a1a0a") + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+          PYTHON
+          xcrun simctl addmedia "$device" "$fixture"
+          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$device" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO test
