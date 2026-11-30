@@ -45,6 +45,10 @@ struct ProductDraft: Sendable {
                                                      packPieceCount: profile?.packPieceCount, colorPattern: profile?.colorPattern) }
         } else if !lens { profile = nil }
 
+        if existing?.product.lensProfile != nil && profile == nil {
+            throw ProductDraftError.wouldRemoveLensProfile
+        }
+
         let trimmed = price.trimmingCharacters(in: .whitespacesAndNewlines)
         let amount = trimmed.isEmpty ? nil : try MoneyCalculator.parse(decimalString: trimmed, currency: currency)
         let exp = packageDate.isEmpty ? nil : try PureDate(isoString: packageDate)
@@ -167,5 +171,14 @@ private struct CategorySelector: View {
                 }
             }.accessibilityIdentifier("category-" + category.code)
         }.searchable(text: $query, prompt: "搜索品类").navigationTitle("选择品类")
+    }
+}
+
+
+private enum ProductDraftError: LocalizedError {
+    case wouldRemoveLensProfile
+
+    var errorDescription: String? {
+        "这次修改会清除已有美瞳档案。请保留美瞳品类和更换周期。"
     }
 }

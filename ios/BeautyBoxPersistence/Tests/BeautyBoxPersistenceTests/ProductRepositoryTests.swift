@@ -218,6 +218,32 @@ struct AtomicProductFormTests {
         #expect(stored.lastUsedAt == "2026-11-30T08:20:30Z")
     }
 
+    @Test("调整主档周期后，其他美瞳盒的推算日期同步更新并保留回收站状态")
+    func lensCycleRefreshesSiblingBox() throws {
+        let today = try PureDate(isoString: "2026-11-30")
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [
+            SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        ])
+        let products = GRDBProductRepository(database: db)
+        let items = GRDBProductItemRepository(database: db)
+        let trash = GRDBTrashRepository(database: db)
+        let lensCategory = "cat-seed-l2_ln_cosmetic"
+        let first = try ProductItem(id: "first", productId: "p", lifecycleStatus: .inUse, openedDate: today)
+        _ = try products.createProduct(.init(id: "p", categoryId: lensCategory,
+                                             lensProfile: .init(replacementCycle: .monthly)),
+                                       firstItem: .init(item: first), today: today)
+        let second = try ProductItem(id: "second", productId: "p", lifecycleStatus: .inUse, openedDate: today)
+        let original = try items.createItem(.init(item: second), today: today)
+        _ = try trash.softDeleteProductItem(id: "second")
+        _ = try products.updateProduct(id: "p", input: .init(categoryId: lensCategory,
+                                                             lensProfile: .init(replacementCycle: .daily)),
+                                       item: first, today: today)
+        let sibling = try #require(try items.fetchItem(id: "second"))
+        #expect(sibling.deletedAt != nil)
+        #expect(sibling.computedExpiryDate != original.computedExpiryDate)
+        #expect(try sibling.computedExpiryDate == items.fetchItem(id: "first")?.computedExpiryDate)
+    }
+
     @Test("回收站实物拦截陈旧表单并回滚主档更新")
     func staleEditorCannotModifyTrash() throws {
         let today = try PureDate(isoString: "2026-11-30")

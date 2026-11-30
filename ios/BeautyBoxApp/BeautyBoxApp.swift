@@ -61,9 +61,28 @@ struct AppStorageServices: Sendable {
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
         guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
-        let database = try BeautyBoxDatabase.openV1(atPath: directory.appendingPathComponent("BeautyBox.sqlite").path,
+        let databaseURL = directory.appendingPathComponent("BeautyBox.sqlite")
+        let mediaURL = directory.appendingPathComponent("Media", isDirectory: true)
+        if !fm.fileExists(atPath: databaseURL.path) {
+            do {
+                let existingMedia = try fm.contentsOfDirectory(atPath: mediaURL.path)
+                if !existingMedia.isEmpty { throw AppStorageError.missingDatabase }
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                // A fresh install has neither a database nor a media directory.
+            }
+        }
+        let database = try BeautyBoxDatabase.openV1(atPath: databaseURL.path,
                                                      databaseDirectory: resources)
-        let media = ProductMediaStore(database: database, directory: directory.appendingPathComponent("Media", isDirectory: true))
+        let media = ProductMediaStore(database: database, directory: mediaURL)
         return Self(database: database, media: media)
+    }
+}
+
+
+private enum AppStorageError: LocalizedError {
+    case missingDatabase
+
+    var errorDescription: String? {
+        "本机数据库缺失，照片已保留。请恢复数据库后重试。"
     }
 }

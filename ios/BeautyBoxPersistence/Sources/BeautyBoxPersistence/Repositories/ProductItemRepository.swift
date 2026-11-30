@@ -276,6 +276,23 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
         return try GRDBProductRepository.assembleAggregate(in: db, productRecord: prodRecord)
     }
 
+    // 单盒在回收站中仍可以恢复，主档周期变化时也应刷新其推算日期。
+    func refreshComputedExpiry(in db: Database, product: ProductAggregate, today: PureDate, nowISO: String) throws {
+        let boxes = try ProductItemRecord.fetchAll(db, sql: "SELECT * FROM product_items WHERE product_id = ?",
+                                                   arguments: [product.product.id])
+        for box in boxes {
+            let expiry = try evaluateExpiry(for: box.toDomainItem(), aggregate: product, today: today)
+            let date = expiry.computedExpiryDate?.isoString
+            let basis = expiry.computedBasis.rawValue
+            if box.computedExpiryDate != date || box.computedExpiryBasis != basis {
+                try db.execute(sql: """
+                    UPDATE product_items SET computed_expiry_date = ?, computed_expiry_basis = ?, updated_at = ?
+                    WHERE id = ?
+                    """, arguments: [date, basis, nowISO, box.id])
+            }
+        }
+    }
+
     public func evaluateExpiry(
         for item: ProductItem,
         aggregate: ProductAggregate,

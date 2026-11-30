@@ -227,6 +227,9 @@ public final class GRDBProductRepository: ProductRepository, Sendable {
             lensProfile: input.lensProfile
         )
 
+        let oldCategoryId = existing.categoryId
+        let oldCycle = try String.fetchOne(db, sql: "SELECT replacement_cycle_code FROM product_lens_profiles WHERE product_id = ?",
+                                           arguments: [id])
         existing.brandId = brand?.id
         existing.categoryId = category.id
         existing.name = nameResolution.name
@@ -268,6 +271,12 @@ public final class GRDBProductRepository: ProductRepository, Sendable {
             try existing.update(db)
         }
 
+        if oldCategoryId != existing.categoryId || oldCycle != input.lensProfile?.replacementCycle.rawValue {
+            let aggregate = try Self.assembleAggregate(in: db, productRecord: existing)
+            let today = try PureDate(isoString: String(nowISO.prefix(10)))
+            let items = GRDBProductItemRepository(database: database)
+            try items.refreshComputedExpiry(in: db, product: aggregate, today: today, nowISO: nowISO)
+        }
         return existing
     }
 
