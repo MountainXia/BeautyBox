@@ -134,12 +134,17 @@ struct ProductDetail: View {
                     if let cover {
                         Image(uiImage: cover).resizable().scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardRadius))
-                            .accessibilityLabel("产品封面").accessibilityIdentifier("productCover")
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("产品封面")
+                            .accessibilityAddTraits(.isImage)
+                            .accessibilityIdentifier("productCover")
                     }
                     PhotosPicker(selection: $picked, matching: .images) {
                         Label(importing ? "正在导入" : (cover == nil ? "添加封面照片" : "更换封面照片"), systemImage: "photo")
                     }.disabled(importing).accessibilityIdentifier("pickCover")
-                    if let failure { Text(failure).foregroundStyle(.red) }
+                    if let failure {
+                        Text(failure).foregroundStyle(.red).accessibilityIdentifier("productCoverError")
+                    }
                 }
                 Section("产品") {
                     Text(entry.name).font(.title3.bold())

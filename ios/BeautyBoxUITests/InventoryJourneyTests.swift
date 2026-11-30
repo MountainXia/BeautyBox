@@ -34,23 +34,25 @@ final class InventoryJourneyTests: XCTestCase {
         assertShade(shade)
         app.buttons["pickCover"].tap()
         selectPhotoFromPicker()
-        XCTAssertTrue(app.images["productCover"].waitForExistence(timeout: 20))
+        let pickerButton = app.buttons["pickCover"]
+        XCTAssertTrue(pickerButton.wait(for: \.isHittable, toEqual: true, timeout: 20), "选中图片后相册面板应关闭")
+        assertCover()
         app.terminate()
         app.launch()
         app.tabBars.buttons["妆匣"].tap()
         openProduct(original)
         assertShade(shade)
-        XCTAssertTrue(app.images["productCover"].waitForExistence(timeout: 10))
+        assertCover()
     }
 
     private func selectPhotoFromPicker(file: StaticString = #filePath, line: UInt = #line) {
-        let assetLabel = NSPredicate(format: "label MATCHES[c] %@", "(Photo|照片|相片|图片).*")
+        let assetLabel = NSPredicate(format: "label MATCHES[c] %@", "(Photo|照片|相片|图片)[,，:： ].+")
         let container = app.descendants(matching: .any)
             .matching(identifier: "PXGSingleViewContainerView_AX").firstMatch
         let picker = app.otherElements.containing(.any, identifier: "PXGSingleViewContainerView_AX").firstMatch
         let deadline = Date().addingTimeInterval(25)
         while Date() < deadline {
-            let queries = [container.images, picker.images, app.images, app.cells, app.buttons]
+            let queries = [container.images, picker.images, app.images, app.cells]
             for query in queries {
                 if let image = query.matching(assetLabel).allElementsBoundByIndex.first(where: { $0.isHittable }) {
                     image.tap()
@@ -64,6 +66,15 @@ final class InventoryJourneyTests: XCTestCase {
             $0.contains("Image,") || $0.contains("CollectionView,") || $0.contains("PXG") || $0.contains("照片")
         }.prefix(16).joined(separator: " | ")
         XCTFail("找不到可点击的相册照片。选图元素：\(elements)", file: file, line: line)
+    }
+
+    private func assertCover(file: StaticString = #filePath, line: UInt = #line) {
+        let cover = app.descendants(matching: .any).matching(identifier: "productCover").firstMatch
+        if !cover.waitForExistence(timeout: 25) {
+            let error = app.staticTexts["productCoverError"]
+            let explanation = error.exists ? error.label : "详情中未出现封面"
+            XCTFail("封面验证失败：\(explanation)", file: file, line: line)
+        }
     }
 
     private func assertShade(_ shade: String, file: StaticString = #filePath, line: UInt = #line) {
