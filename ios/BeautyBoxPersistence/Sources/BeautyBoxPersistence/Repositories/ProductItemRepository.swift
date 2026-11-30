@@ -92,40 +92,53 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
         nowISO: String = BeautyBoxMigrator.utcNowISO8601()
     ) throws -> ProductItemRecord {
         try database.write { db in
-            guard let oldRecord = try ProductItemRecord.fetchOne(
-                db,
-                sql: "SELECT * FROM product_items WHERE id = ?;",
-                arguments: [item.id]
-            ) else {
-                throw PersistenceError.recordNotFound(entity: "product_items", id: item.id)
-            }
-
-            let aggregate = try requireProductAggregate(in: db, productId: item.productId)
-            let expiry = try evaluateExpiry(for: item, aggregate: aggregate, today: today)
-
-            var updated = ProductItemRecord.fromDomainItem(
-                item,
-                acquireChannel: acquireChannel ?? oldRecord.acquireChannel,
-                defaultCurrency: (try? CurrencyCode.parse(oldRecord.currencyCode)) ?? .cny,
-                computedExpiryDate: expiry.computedExpiryDate,
-                computedExpiryBasis: expiry.computedBasis,
-                archivedAt: oldRecord.archivedAt,
-                createdAt: oldRecord.createdAt,
-                updatedAt: nowISO
-            )
-            // 保留已有的迁移溯源或回收站元数据，不被常规编辑抹掉
-            updated.migrationLegacyStatus = oldRecord.migrationLegacyStatus
-            updated.migrationReviewStatus = oldRecord.migrationReviewStatus
-            updated.migrationAuditJson = oldRecord.migrationAuditJson
-            updated.deletedAt = oldRecord.deletedAt
-            updated.trashExpiresAt = oldRecord.trashExpiresAt
-            updated.trashScope = oldRecord.trashScope
-            updated.deletedByParentId = oldRecord.deletedByParentId
-            updated.deleteBatchId = oldRecord.deleteBatchId
-
-            try updated.update(db)
-            return updated
+            try updateItem(in: db, item: item, acquireChannel: acquireChannel, today: today, nowISO: nowISO)
         }
+    }
+
+    func updateItem(
+        in db: Database, item: ProductItem, acquireChannel: String?, today: PureDate, nowISO: String
+    ) throws -> ProductItemRecord {
+        guard let oldRecord = try ProductItemRecord.fetchOne(
+            db,
+            sql: "SELECT * FROM product_items WHERE id = ?;",
+            arguments: [item.id]
+        ) else {
+            throw PersistenceError.recordNotFound(entity: "product_items", id: item.id)
+        }
+
+        guard oldRecord.productId == item.productId else {
+            throw PersistenceError.itemProductMismatch(itemId: item.id, productId: item.productId)
+        }
+        guard oldRecord.deletedAt == nil else {
+            throw PersistenceError.alreadyInTrash(entity: "product_items", id: item.id)
+        }
+
+        let aggregate = try requireProductAggregate(in: db, productId: item.productId)
+        let expiry = try evaluateExpiry(for: item, aggregate: aggregate, today: today)
+
+        var updated = ProductItemRecord.fromDomainItem(
+            item,
+            acquireChannel: acquireChannel ?? oldRecord.acquireChannel,
+            defaultCurrency: (try? CurrencyCode.parse(oldRecord.currencyCode)) ?? .cny,
+            computedExpiryDate: expiry.computedExpiryDate,
+            computedExpiryBasis: expiry.computedBasis,
+            archivedAt: oldRecord.archivedAt,
+            createdAt: oldRecord.createdAt,
+            updatedAt: nowISO
+        )
+        // 保留已有的迁移溯源或回收站元数据，不被常规编辑抹掉
+        updated.migrationLegacyStatus = oldRecord.migrationLegacyStatus
+        updated.migrationReviewStatus = oldRecord.migrationReviewStatus
+        updated.migrationAuditJson = oldRecord.migrationAuditJson
+        updated.deletedAt = oldRecord.deletedAt
+        updated.trashExpiresAt = oldRecord.trashExpiresAt
+        updated.trashScope = oldRecord.trashScope
+        updated.deletedByParentId = oldRecord.deletedByParentId
+        updated.deleteBatchId = oldRecord.deleteBatchId
+
+        try updated.update(db)
+        return updated
     }
 
     public func transitionLifecycle(
@@ -223,7 +236,7 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
         }
     }
 
-    private func insertItem(
+    func insertItem(
         in db: Database,
         input: CreateProductItemInput,
         today: PureDate,
@@ -252,10 +265,13 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
         ) else {
             throw PersistenceError.recordNotFound(entity: "products", id: productId)
         }
+        guard prodRecord.deletedAt == nil else {
+            throw PersistenceError.alreadyInTrash(entity: "products", id: productId)
+        }
         return try GRDBProductRepository.assembleAggregate(in: db, productRecord: prodRecord)
     }
 
-    private func evaluateExpiry(
+    public func evaluateExpiry(
         for item: ProductItem,
         aggregate: ProductAggregate,
         today: PureDate

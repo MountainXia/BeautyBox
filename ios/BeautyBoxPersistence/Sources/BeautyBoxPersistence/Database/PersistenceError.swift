@@ -12,6 +12,7 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
     case categoryDisallowsDirectProduct(categoryId: String, categoryName: String)
     case invalidStoredValue(table: String, column: String, value: String)
     case deleteRestricted(entity: String, id: String, reason: String)
+    case itemProductMismatch(itemId: String, productId: String)
     case alreadyInTrash(entity: String, id: String)
     case notInTrash(entity: String, id: String)
     case parentInTrashRequiresConfirmation(itemId: String, parentProductId: String)
@@ -43,6 +44,8 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
             return "数据库字段值无效（\(table).\(column)=\(value)）"
         case .deleteRestricted(let entity, let id, let reason):
             return "无法删除 \(entity)(\(id))：\(reason)"
+        case .itemProductMismatch(let itemId, let productId):
+            return "实物 \(itemId) 不属于此产品 \(productId)"
         case .alreadyInTrash(let entity, let id):
             return "记录已在回收站中（\(entity).\(id)）"
         case .notInTrash(let entity, let id):

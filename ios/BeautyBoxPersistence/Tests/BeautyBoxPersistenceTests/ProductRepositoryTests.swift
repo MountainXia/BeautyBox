@@ -180,3 +180,59 @@ struct ProductRepositoryTests {
         }
     }
 }
+
+@Suite("产品与实物的表单事务")
+struct AtomicProductFormTests {
+    let category = "cat-seed-l3_mk_base_foundation"
+
+    @Test("首件冲突回滚主档和品牌，成功编辑后重开磁盘库")
+    func createEditAndReopen() throws {
+        let (dir, path) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let today = try PureDate(isoString: "2026-11-30")
+        do {
+            let db = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+            let products = GRDBProductRepository(database: db)
+            let item = try ProductItem(id: "item", productId: "p")
+            let product = try products.createProduct(.init(id: "p", categoryId: category), firstItem: .init(item: item), today: today)
+            #expect(product.activeItemCount == 1)
+            let duplicate = try ProductItem(id: "item", productId: "other")
+            #expect(throws: DatabaseError.self) {
+                try products.createProduct(.init(id: "other", brandName: "Rollback", categoryId: category),
+                                           firstItem: .init(item: duplicate), today: today)
+            }
+            #expect(try products.fetchProduct(id: "other") == nil)
+            #expect(try GRDBBrandRepository(database: db).fetchAll().isEmpty)
+            let changed = try ProductItem(id: "item", productId: "p", batchCode: "new")
+            _ = try products.updateProduct(id: "p", input: .init(categoryId: category, editedName: "新名称"),
+                                           item: changed, today: today)
+        }
+        let reopened = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+        #expect(try GRDBProductRepository(database: reopened).listActiveProducts().first?.product.name == "新名称")
+        #expect(try GRDBProductItemRepository(database: reopened).listItems(productId: "p").first?.batchCode == "new")
+    }
+
+    @Test("回收站实物拦截陈旧表单并回滚主档更新")
+    func staleEditorCannotModifyTrash() throws {
+        let today = try PureDate(isoString: "2026-11-30")
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [
+            SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        ])
+        let products = GRDBProductRepository(database: db)
+        let trash = GRDBTrashRepository(database: db)
+        let item = try ProductItem(id: "item", productId: "p")
+        let original = try products.createProduct(.init(id: "p", categoryId: category), firstItem: .init(item: item), today: today)
+        _ = try trash.softDeleteProductItem(id: "item")
+        #expect(throws: PersistenceError.alreadyInTrash(entity: "product_items", id: "item")) {
+            try products.updateProduct(id: "p", input: .init(categoryId: category, editedName: "不可提交"),
+                                       item: item, today: today)
+        }
+        #expect(try products.fetchProduct(id: "p")?.product.name == original.product.name)
+        #expect(try products.fetchProduct(id: "p")?.activeItemCount == 0)
+        _ = try trash.softDeleteProduct(id: "p")
+        #expect(throws: PersistenceError.alreadyInTrash(entity: "products", id: "p")) {
+            try products.updateProduct(id: "p", input: .init(categoryId: category), item: item, today: today)
+        }
+        #expect(try products.listActiveProducts().isEmpty)
+    }
+}

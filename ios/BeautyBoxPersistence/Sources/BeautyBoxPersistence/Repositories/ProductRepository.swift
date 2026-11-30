@@ -99,70 +99,75 @@ public final class GRDBProductRepository: ProductRepository, Sendable {
         nowISO: String = BeautyBoxMigrator.utcNowISO8601()
     ) throws -> ProductAggregate {
         try database.write { db in
-            let category = try requireSelectableCategory(in: db, id: input.categoryId)
-            let categoryMeta = try category.toDomainMeta()
-            try LensConstraintValidator.validateProduct(category: categoryMeta, lensProfile: input.lensProfile)
+            let record = try insertProduct(in: db, input: input, nowISO: nowISO)
+            return try Self.assembleAggregate(in: db, productRecord: record)
+        }
+    }
 
-            let cleanBrand = input.brandName.map(BrandRecord.cleanDisplayName).flatMap { $0.isEmpty ? nil : $0 }
-            let brand: BrandRecord? = try cleanBrand.map {
-                try GRDBBrandRepository.findOrCreate(in: db, name: $0, nowISO: nowISO)
-            }
+    private func insertProduct(in db: Database, input: CreateProductInput, nowISO: String) throws -> ProductRecord {
+        let category = try requireSelectableCategory(in: db, id: input.categoryId)
+        let categoryMeta = try category.toDomainMeta()
+        try LensConstraintValidator.validateProduct(category: categoryMeta, lensProfile: input.lensProfile)
 
-            let nameResolution = ProductNameComposer.resolveForSave(
-                editedNameInput: input.editedName,
-                brandName: brand?.name,
-                leafCategoryName: category.name,
-                shade: input.shade
-            )
+        let cleanBrand = input.brandName.map(BrandRecord.cleanDisplayName).flatMap { $0.isEmpty ? nil : $0 }
+        let brand: BrandRecord? = try cleanBrand.map {
+            try GRDBBrandRepository.findOrCreate(in: db, name: $0, nowISO: nowISO)
+        }
 
-            // 先由 BeautyBoxCore Domain 校验构造，再写入 SQLite
-            _ = try Product(
-                id: input.id,
-                name: nameResolution.name,
-                isCustomName: nameResolution.isCustomName,
-                brandName: brand?.name,
-                category: categoryMeta,
-                shade: input.shade,
-                spec: input.spec,
-                lensProfile: input.lensProfile
-            )
+        let nameResolution = ProductNameComposer.resolveForSave(
+            editedNameInput: input.editedName,
+            brandName: brand?.name,
+            leafCategoryName: category.name,
+            shade: input.shade
+        )
 
-            let record = ProductRecord(
-                id: input.id,
-                brandId: brand?.id,
-                categoryId: category.id,
-                name: nameResolution.name,
-                isCustomName: nameResolution.isCustomName,
-                specValue: input.spec?.value?.description,
-                specUnit: input.spec?.unit.rawValue,
-                shade: input.shade?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : input.shade?.trimmingCharacters(in: .whitespacesAndNewlines),
-                categoryAttrsSchemaVer: input.categoryAttrsSchemaVer,
-                categoryAttrsJson: input.categoryAttrsJson,
-                notesPrivate: input.notesPrivate,
-                migrationLegacyCategoryRaw: nil,
-                migrationReviewStatus: nil,
-                archivedAt: nil,
-                deletedAt: nil,
-                trashExpiresAt: nil,
-                trashScope: nil,
-                deleteBatchId: nil,
+        // 先由 BeautyBoxCore Domain 校验构造，再写入 SQLite
+        _ = try Product(
+            id: input.id,
+            name: nameResolution.name,
+            isCustomName: nameResolution.isCustomName,
+            brandName: brand?.name,
+            category: categoryMeta,
+            shade: input.shade,
+            spec: input.spec,
+            lensProfile: input.lensProfile
+        )
+
+        let record = ProductRecord(
+            id: input.id,
+            brandId: brand?.id,
+            categoryId: category.id,
+            name: nameResolution.name,
+            isCustomName: nameResolution.isCustomName,
+            specValue: input.spec?.value?.description,
+            specUnit: input.spec?.unit.rawValue,
+            shade: input.shade?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : input.shade?.trimmingCharacters(in: .whitespacesAndNewlines),
+            categoryAttrsSchemaVer: input.categoryAttrsSchemaVer,
+            categoryAttrsJson: input.categoryAttrsJson,
+            notesPrivate: input.notesPrivate,
+            migrationLegacyCategoryRaw: nil,
+            migrationReviewStatus: nil,
+            archivedAt: nil,
+            deletedAt: nil,
+            trashExpiresAt: nil,
+            trashScope: nil,
+            deleteBatchId: nil,
+            createdAt: nowISO,
+            updatedAt: nowISO
+        )
+        try record.insert(db)
+
+        if let lensProfile = input.lensProfile {
+            let lensRecord = try ProductLensProfileRecord.fromDomainProfile(
+                lensProfile,
+                productId: record.id,
                 createdAt: nowISO,
                 updatedAt: nowISO
             )
-            try record.insert(db)
-
-            if let lensProfile = input.lensProfile {
-                let lensRecord = try ProductLensProfileRecord.fromDomainProfile(
-                    lensProfile,
-                    productId: record.id,
-                    createdAt: nowISO,
-                    updatedAt: nowISO
-                )
-                try lensRecord.insert(db)
-            }
-
-            return try Self.assembleAggregate(in: db, productRecord: record)
+            try lensRecord.insert(db)
         }
+
+        return record
     }
 
     public func updateProduct(
@@ -171,90 +176,134 @@ public final class GRDBProductRepository: ProductRepository, Sendable {
         nowISO: String = BeautyBoxMigrator.utcNowISO8601()
     ) throws -> ProductAggregate {
         try database.write { db in
-            guard var existing = try ProductRecord.fetchOne(db, sql: "SELECT * FROM products WHERE id = ?;", arguments: [id]) else {
-                throw PersistenceError.recordNotFound(entity: "products", id: id)
-            }
+            let record = try updateProduct(in: db, id: id, input: input, nowISO: nowISO)
+            return try Self.assembleAggregate(in: db, productRecord: record)
+        }
+    }
 
-            let category = try requireSelectableCategory(in: db, id: input.categoryId)
-            let categoryMeta = try category.toDomainMeta()
-            try LensConstraintValidator.validateProduct(category: categoryMeta, lensProfile: input.lensProfile)
+    private func updateProduct(in db: Database, id: String, input: UpdateProductInput, nowISO: String) throws -> ProductRecord {
+        guard var existing = try ProductRecord.fetchOne(db, sql: "SELECT * FROM products WHERE id = ?;", arguments: [id]) else {
+            throw PersistenceError.recordNotFound(entity: "products", id: id)
+        }
 
-            let cleanBrand = input.brandName.map(BrandRecord.cleanDisplayName).flatMap { $0.isEmpty ? nil : $0 }
-            let brand: BrandRecord? = try cleanBrand.map {
-                try GRDBBrandRepository.findOrCreate(in: db, name: $0, nowISO: nowISO)
-            }
+        guard existing.deletedAt == nil else {
+            throw PersistenceError.alreadyInTrash(entity: "products", id: id)
+        }
+        let category = try requireSelectableCategory(in: db, id: input.categoryId)
+        let categoryMeta = try category.toDomainMeta()
+        try LensConstraintValidator.validateProduct(category: categoryMeta, lensProfile: input.lensProfile)
 
-            let nameResolution: NameResolutionResult
-            if input.explicitRefreshNameToSuggested {
-                nameResolution = ProductNameComposer.applyExplicitRefresh(
-                    brandName: brand?.name,
-                    leafCategoryName: category.name,
-                    shade: input.shade
-                )
-            } else {
-                nameResolution = ProductNameComposer.resolveForSave(
-                    existingName: existing.name,
-                    existingIsCustomName: existing.isCustomName,
-                    editedNameInput: input.editedName,
-                    brandName: brand?.name,
-                    leafCategoryName: category.name,
-                    shade: input.shade
-                )
-            }
+        let cleanBrand = input.brandName.map(BrandRecord.cleanDisplayName).flatMap { $0.isEmpty ? nil : $0 }
+        let brand: BrandRecord? = try cleanBrand.map {
+            try GRDBBrandRepository.findOrCreate(in: db, name: $0, nowISO: nowISO)
+        }
 
-            _ = try Product(
-                id: existing.id,
-                name: nameResolution.name,
-                isCustomName: nameResolution.isCustomName,
+        let nameResolution: NameResolutionResult
+        if input.explicitRefreshNameToSuggested {
+            nameResolution = ProductNameComposer.applyExplicitRefresh(
                 brandName: brand?.name,
-                category: categoryMeta,
-                shade: input.shade,
-                spec: input.spec,
-                lensProfile: input.lensProfile
+                leafCategoryName: category.name,
+                shade: input.shade
             )
+        } else {
+            nameResolution = ProductNameComposer.resolveForSave(
+                existingName: existing.name,
+                existingIsCustomName: existing.isCustomName,
+                editedNameInput: input.editedName,
+                brandName: brand?.name,
+                leafCategoryName: category.name,
+                shade: input.shade
+            )
+        }
 
-            existing.brandId = brand?.id
-            existing.categoryId = category.id
-            existing.name = nameResolution.name
-            existing.isCustomName = nameResolution.isCustomName
-            existing.specValue = input.spec?.value?.description
-            existing.specUnit = input.spec?.unit.rawValue
-            existing.shade = input.shade?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : input.shade?.trimmingCharacters(in: .whitespacesAndNewlines)
-            existing.categoryAttrsSchemaVer = input.categoryAttrsSchemaVer
-            existing.categoryAttrsJson = input.categoryAttrsJson
-            existing.notesPrivate = input.notesPrivate
-            existing.updatedAt = nowISO
+        _ = try Product(
+            id: existing.id,
+            name: nameResolution.name,
+            isCustomName: nameResolution.isCustomName,
+            brandName: brand?.name,
+            category: categoryMeta,
+            shade: input.shade,
+            spec: input.spec,
+            lensProfile: input.lensProfile
+        )
 
-            // 同步管理 product_lens_profiles：若目标不再包含档案，须先删除旧档案再改分类，避免触发器拦截
-            if let lensProfile = input.lensProfile {
-                try existing.update(db)
-                if let oldProfile = try ProductLensProfileRecord.fetchOne(
-                    db,
-                    sql: "SELECT * FROM product_lens_profiles WHERE product_id = ?;",
-                    arguments: [existing.id]
-                ) {
-                    let updatedProfile = try ProductLensProfileRecord.fromDomainProfile(
-                        lensProfile,
-                        productId: existing.id,
-                        createdAt: oldProfile.createdAt,
-                        updatedAt: nowISO
-                    )
-                    try updatedProfile.update(db)
-                } else {
-                    let inserted = try ProductLensProfileRecord.fromDomainProfile(
-                        lensProfile,
-                        productId: existing.id,
-                        createdAt: nowISO,
-                        updatedAt: nowISO
-                    )
-                    try inserted.insert(db)
-                }
+        existing.brandId = brand?.id
+        existing.categoryId = category.id
+        existing.name = nameResolution.name
+        existing.isCustomName = nameResolution.isCustomName
+        existing.specValue = input.spec?.value?.description
+        existing.specUnit = input.spec?.unit.rawValue
+        existing.shade = input.shade?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : input.shade?.trimmingCharacters(in: .whitespacesAndNewlines)
+        existing.categoryAttrsSchemaVer = input.categoryAttrsSchemaVer
+        existing.categoryAttrsJson = input.categoryAttrsJson
+        existing.notesPrivate = input.notesPrivate
+        existing.updatedAt = nowISO
+
+        // 同步管理 product_lens_profiles：若目标不再包含档案，须先删除旧档案再改分类，避免触发器拦截
+        if let lensProfile = input.lensProfile {
+            try existing.update(db)
+            if let oldProfile = try ProductLensProfileRecord.fetchOne(
+                db,
+                sql: "SELECT * FROM product_lens_profiles WHERE product_id = ?;",
+                arguments: [existing.id]
+            ) {
+                let updatedProfile = try ProductLensProfileRecord.fromDomainProfile(
+                    lensProfile,
+                    productId: existing.id,
+                    createdAt: oldProfile.createdAt,
+                    updatedAt: nowISO
+                )
+                try updatedProfile.update(db)
             } else {
-                try db.execute(sql: "DELETE FROM product_lens_profiles WHERE product_id = ?;", arguments: [existing.id])
-                try existing.update(db)
+                let inserted = try ProductLensProfileRecord.fromDomainProfile(
+                    lensProfile,
+                    productId: existing.id,
+                    createdAt: nowISO,
+                    updatedAt: nowISO
+                )
+                try inserted.insert(db)
             }
+        } else {
+            try db.execute(sql: "DELETE FROM product_lens_profiles WHERE product_id = ?;", arguments: [existing.id])
+            try existing.update(db)
+        }
 
-            return try Self.assembleAggregate(in: db, productRecord: existing)
+        return existing
+    }
+
+    public func createProduct(
+        _ input: CreateProductInput,
+        firstItem: CreateProductItemInput,
+        today: PureDate,
+        nowISO: String = BeautyBoxMigrator.utcNowISO8601()
+    ) throws -> ProductAggregate {
+        guard firstItem.item.productId == input.id else {
+            throw PersistenceError.itemProductMismatch(itemId: firstItem.item.id, productId: input.id)
+        }
+        let items = GRDBProductItemRepository(database: database)
+        return try database.write { db in
+            let record = try insertProduct(in: db, input: input, nowISO: nowISO)
+            _ = try items.insertItem(in: db, input: firstItem, today: today, nowISO: nowISO)
+            return try Self.assembleAggregate(in: db, productRecord: record)
+        }
+    }
+
+    public func updateProduct(
+        id: String,
+        input: UpdateProductInput,
+        item: ProductItem,
+        acquireChannel: String? = nil,
+        today: PureDate,
+        nowISO: String = BeautyBoxMigrator.utcNowISO8601()
+    ) throws -> ProductAggregate {
+        guard item.productId == id else {
+            throw PersistenceError.itemProductMismatch(itemId: item.id, productId: id)
+        }
+        let items = GRDBProductItemRepository(database: database)
+        return try database.write { db in
+            let record = try updateProduct(in: db, id: id, input: input, nowISO: nowISO)
+            _ = try items.updateItem(in: db, item: item, acquireChannel: acquireChannel, today: today, nowISO: nowISO)
+            return try Self.assembleAggregate(in: db, productRecord: record)
         }
     }
 
