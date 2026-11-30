@@ -1,11 +1,11 @@
 # 妆匣 BeautyBox 新版开发路线图（V3.1 产品基线正式冻结版）
 
 - **文档版本**：V3.1-Persistence-V306B1-Verified（2026-11-27 `V3-06B1` 妆容快照与 7 天回收站事务同步；沿用 [BeautyBox_新版开发路线图_V3.0.md](file:///home/xianggujiang/projects/BeautyBox/docs/BeautyBox_新版开发路线图_V3.0.md) 路径更新，历史原型计划归档于 [docs/04_开发计划与AI指令_V2.0.docx](file:///home/xianggujiang/projects/BeautyBox/docs/04_开发计划与AI指令_V2.0.docx)）
-- **当前里程碑状态**：**`V3-03`～`V3-06B1` 已完成本机验收：`V3-05` 领域核（15/15）、`V3-06A` GRDB 基础持久层及 `V3-06B1` 妆容不可变快照、7 天回收站批次隔离与媒体引用队列（12/12 真实 SQLite 通过）已落地！下一目标为 `V3-06B2`（`MediaStore` 沙盒图片引擎与日常/持妆/设置 Repository）。**
+- **当前里程碑状态**：**`V3-03`～`V3-06B1` 已完成本机验收：`V3-05` 领域核（15/15）、`V3-06A` GRDB 基础持久层及 `V3-06B1` 妆容不可变快照、7 天回收站批次隔离与媒体引用队列（12/12 真实 SQLite 通过）已落地！本批次并行推进 V3-07 骨架、V3-09/10 产品读写及 V3-06B2 基础照片；日常/持妆/设置后续接入。**
 - **重要执行边界声明**：
   1. 原型完成、SQLite 通过 & Linux Swift/GRDB 通过 ≠ 原生 iOS App 完成；当前**尚未启动 SwiftUI 页面或真实沙盒 `MediaStore` 物理删图执行**，iOS 真机/模拟器编译、App Bundle SQL 加载与沙盒删图 IO 仍**需 Mac/Xcode 实测**。
   2. `prototype/` 目录自 `f6752ac`（标签 `v0.2-task02.1-frozen`）起永久冻结只读。
-  3. 本轮完成后停止等待用户审阅 `V3-06B1` 交付成果，待确认后再进入 `V3-06B2`。
+  3. B1 已接受。新批次从 df99978 起步，验收顺序为数据库初始化、产品新增编辑、照片、重启读回、设备验证。实时状态以当前待办清单为准。
 
 ---
 
