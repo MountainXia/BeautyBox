@@ -10,7 +10,7 @@
 
 当前状态及接手入口见 [待办清单](docs/BeautyBox_当前待办与决策清单.md)，产品以 [V3.1 规格](docs/BeautyBox_产品需求规格说明书_V3.0.md) 为准，依赖顺序见 [路线图](docs/BeautyBox_新版开发路线图_V3.0.md)。下方 V2 文档用于查阅历史。
 
-Linux 加载 Swift 环境后从仓库运行 `bash scripts/test-all.sh`。GitHub 的 BeautyBox native checks 工作流采用手动触发，可在确认额度后选中模拟器构建。该工作流进入默认分支前，也可在有 Xcode 的机器直接运行工作流中的 xcodebuild 命令。
+Linux 加载 Swift 环境后从仓库运行 `bash scripts/test-all.sh`。GitHub 的 BeautyBox native checks 工作流在公开仓库的集成分支推送时使用标准 Linux 和 macOS runner 回归并启动模拟器。手动运行时请先核对额度。
 
 ## 核心功能概览
 
