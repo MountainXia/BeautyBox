@@ -33,11 +33,11 @@ final class InventoryJourneyTests: XCTestCase {
         saveEdit.tap()
         XCTAssertTrue(saveEdit.waitForNonExistence(timeout: 15), "编辑表单应在数据库保存完成后关闭")
         assertShade(shade)
-        changeLifecycle("记录开封")
+        changeLifecycle("in_use", label: "记录开封")
         assertLifecycle("使用中")
-        changeLifecycle("标记为已用完", cancel: true)
+        changeLifecycle("finished", label: "标记为已用完", cancel: true)
         assertLifecycle("使用中")
-        changeLifecycle("标记为已用完")
+        changeLifecycle("finished", label: "标记为已用完")
         assertLifecycle("已用完")
         app.buttons["pickCover"].tap()
         selectPhotoFromPicker()
@@ -53,9 +53,21 @@ final class InventoryJourneyTests: XCTestCase {
         assertLifecycle("已用完")
     }
 
-    private func changeLifecycle(_ action: String, cancel: Bool = false) {
-        app.buttons["lifecycleMenu"].tap()
-        app.buttons[action].tap()
+    private func changeLifecycle(_ state: String, label: String, cancel: Bool = false) {
+        let menu = app.buttons["lifecycleMenu"]
+        XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        menu.tap()
+        let action = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "lifecycle-" + state, label)
+        ).firstMatch
+        if !action.wait(for: \.isHittable, toEqual: true, timeout: 10) {
+            let relevant = app.debugDescription.split(separator: "\n").filter {
+                $0.contains("状态") || $0.contains("开封") || $0.contains("用完") || $0.contains("Menu")
+            }.prefix(12).joined(separator: " | ")
+            XCTFail("状态菜单动作不可点：\(label)。界面：\(relevant)")
+            return
+        }
+        action.tap()
         let button = app.buttons[cancel ? "cancelLifecycle" : "confirmLifecycle"]
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         button.tap()

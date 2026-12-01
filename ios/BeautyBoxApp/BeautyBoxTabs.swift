@@ -176,6 +176,7 @@ struct ProductDetail: View {
                         Menu("变更状态") {
                             ForEach(LifecycleStatus.allCases.filter { owned.item.lifecycleStatus.allowsQuickChange(to: $0) }, id: \.self) { status in
                                 Button(status.actionName(from: owned.item.lifecycleStatus)) { beginLifecycle(owned.item, status) }
+                                    .accessibilityIdentifier("lifecycle-\(status.rawValue)")
                             }
                         }
                         .accessibilityIdentifier("lifecycleMenu")
