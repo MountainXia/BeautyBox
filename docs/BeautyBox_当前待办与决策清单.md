@@ -46,7 +46,7 @@ Xcode 曾同时请求 x86_64 与 arm64，而 Swift Package 产物只有 arm64。
 
 2026-12-01 的 V3-09 妆匣筛选检查点为 `338df6b`。分类选择支持逐级浏览和搜索直达，父分类包含其下级产品。美瞳周期选项从当前分类范围内已保存的产品档案动态生成，使用既有 `replacement_cycle_code`。产品搜索与分类、周期条件可叠加。Linux 63 项回归、Xcode 编译和两条模拟器测试通过，新增测试用真实保存的口红、日抛和月抛记录验证父类包含子类、叶子类搜索直达、周期筛选和清除筛选。没有数据库迁移，仍待 iPhone 验收。[妆匣筛选验收](https://github.com/MountainXia/BeautyBox/actions/runs/46588708434)
 
-2026-12-01 的 V3-09 列表缩略图检查点为 `7589028`。妆匣与首页提醒列表复用本地封面缩略图，导入或更换封面后刷新，无图或图片不可读时显示占位。Linux 63 项回归和两项模拟器测试通过，包含导入封面后重启并核对妆匣缩略图。没有数据库迁移。两张预览来自 CI 中的原生 App，使用合成测试数据。[妆匣筛选截图](testing/native-preview-7589028/inventory-filter.jpg) · [确认到期日截图](testing/native-preview-7589028/expiry-confirmation.jpg) · [标准 CI](https://github.com/MountainXia/BeautyBox/actions/runs/46592240723)
+2026-12-01 的 V3-09 列表缩略图检查点为 `7589028`。妆匣与首页提醒列表复用本地封面缩略图，导入或更换封面后刷新，无图或图片不可读时显示占位。Linux 63 项回归和两项模拟器测试通过，包含导入封面后重启并核对妆匣缩略图。没有数据库迁移。两张预览来自 CI 中的原生 App，使用合成测试数据。[妆匣筛选截图](testing/native-preview-7589028/inventory-filter.png) · [确认到期日截图](testing/native-preview-7589028/expiry-confirmation.png) · [标准 CI](https://github.com/MountainXia/BeautyBox/actions/runs/46592240723)
 
 ### 网页到原生对应
 
