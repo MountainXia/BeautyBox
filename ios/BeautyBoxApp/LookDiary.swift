@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import BeautyBoxCore
 import BeautyBoxPersistence
 
@@ -30,6 +31,14 @@ struct LookDiaryTab: View {
                                                description: Text("轻点右上角加号，记录一次妆容。"))
                     }
                 }
+                if !model.recentlyDeleted.isEmpty {
+                    NavigationLink {
+                        RecentlyDeletedLooks(model: model)
+                    } label: {
+                        LabeledContent("最近删除", value: "\(model.recentlyDeleted.count) 条")
+                    }
+                    .accessibilityIdentifier("recentlyDeletedLooks")
+                }
                 ForEach(model.looks, id: \.look.id) { entry in
                     NavigationLink(value: entry.look.id) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -49,7 +58,8 @@ struct LookDiaryTab: View {
             }
             .navigationDestination(for: String.self) { id in
                 if let entry = model.looks.first(where: { $0.look.id == id }) {
-                    LookDiaryDetail(entry: entry) { editor = LookDiaryDraft(entry: entry) }
+                    LookDiaryDetail(entry: entry, media: inventory.services.media, edit: { editor = LookDiaryDraft(entry: entry) },
+                                    remove: { try await model.delete(id: id) })
                 } else {
                     ContentUnavailableView("无法找到妆容记录", systemImage: "paintbrush")
                 }
@@ -65,6 +75,7 @@ struct LookDiaryTab: View {
 private final class LookDiaryModel {
     let database: BeautyBoxDatabase
     private(set) var looks: [LookAggregate] = []
+    private(set) var recentlyDeleted: [TrashEntry] = []
     private(set) var loading = true
     private(set) var message: String?
     private var generation = 0
@@ -76,9 +87,12 @@ private final class LookDiaryModel {
         let ticket = generation
         let db = database
         do {
-            let saved = try await Task.detached { try GRDBLookRepository(database: db).listActiveLooks() }.value
+            let saved = try await Task.detached {
+                (try GRDBLookRepository(database: db).listActiveLooks(),
+                 try GRDBTrashRepository(database: db).listTopLevelTrashedEntries().filter { $0.kind == .look })
+            }.value
             guard ticket == generation else { return }
-            looks = saved
+            (looks, recentlyDeleted) = saved
             message = nil
         } catch {
             guard ticket == generation else { return }
@@ -92,11 +106,67 @@ private final class LookDiaryModel {
         try await Task.detached { try draft.persist(in: db) }.value
         await reload()
     }
+
+    func delete(id: String) async throws {
+        let db = database
+        _ = try await Task.detached { try GRDBTrashRepository(database: db).softDeleteLook(id: id) }.value
+        await reload()
+    }
+
+    func restore(id: String) async {
+        let db = database
+        do {
+            try await Task.detached { try GRDBTrashRepository(database: db).restoreLook(id: id) }.value
+            await reload()
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
+
+private struct RecentlyDeletedLooks: View {
+    let model: LookDiaryModel
+    @State private var restoring = false
+
+    var body: some View {
+        List {
+            if let message = model.message { Text(message).foregroundStyle(.secondary) }
+            if model.recentlyDeleted.isEmpty {
+                ContentUnavailableView("没有最近删除的妆容", systemImage: "trash")
+            }
+            ForEach(model.recentlyDeleted, id: \.id) { entry in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(entry.title)
+                        Text("保留至 \(String(entry.trashExpiresAt.prefix(10)))").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("恢复") {
+                        restoring = true
+                        Task {
+                            defer { restoring = false }
+                            await model.restore(id: entry.id)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("restoreLook")
+                }
+            }
+        }
+        .disabled(restoring)
+        .navigationTitle("最近删除")
+    }
 }
 
 private struct LookDiaryDetail: View {
     let entry: LookAggregate
+    let media: ProductMediaStore
     let edit: () -> Void
+    let remove: () async throws -> Void
+    @State private var confirmRemove = false
+    @State private var removing = false
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let look = entry.look
@@ -112,6 +182,7 @@ private struct LookDiaryDetail: View {
                 if let scene = look.scene { LabeledContent("适用场景", value: scene) }
                 if !entry.tags.isEmpty { LabeledContent("标签", value: entry.tags.joined(separator: "、")) }
             }
+            LookPhotoSection(lookID: look.id, media: media)
             if ratings.contains(where: { $0.1 != nil }) {
                 Section("评分") {
                     ForEach(ratings, id: \.0) { title, value in
@@ -134,12 +205,138 @@ private struct LookDiaryDetail: View {
                     }
                 }
             }
+            Section {
+                Button("移入回收站", role: .destructive) { confirmRemove = true }
+                    .accessibilityIdentifier("deleteLook")
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
         }
+        .disabled(removing)
         .navigationTitle("妆容详情")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("编辑", action: edit).accessibilityIdentifier("editLook")
             }
+        }
+        .alert("将妆容移入回收站？", isPresented: $confirmRemove) {
+            Button("取消", role: .cancel) {}
+            Button("移入回收站", role: .destructive) {
+                removing = true
+                Task {
+                    defer { removing = false }
+                    do {
+                        try await remove()
+                        dismiss()
+                    } catch { failure = error.localizedDescription }
+                }
+            }
+        } message: {
+            Text("可在 7 天内从「最近删除」恢复这条妆容。")
+        }
+    }
+}
+
+private struct LookPhotoSection: View {
+    let lookID: String
+    let media: ProductMediaStore
+    @State private var photos: [LookPhoto] = []
+    @State private var mainSelection: PhotosPickerItem?
+    @State private var detailSelection: [PhotosPickerItem] = []
+    @State private var importing = false
+    @State private var failure: String?
+    @State private var opened: LookPhoto?
+
+    var body: some View {
+        Section("妆容照片") {
+            if !photos.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(photos) { photo in
+                            Button { opened = photo } label: {
+                                VStack {
+                                    localPhoto(photo.thumbnailURL)
+                                        .frame(width: 82, height: 82)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    Text(photo.isMain ? "主照" : "细节照").font(.caption)
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier(photo.isMain ? "lookMainPhoto" : "lookDetailPhoto")
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            PhotosPicker(selection: $mainSelection, matching: .images) {
+                Label(photos.contains(where: \.isMain) ? "更换主照" : "添加主照", systemImage: "photo")
+            }
+            .disabled(importing)
+            .accessibilityIdentifier("pickLookMainPhoto")
+            PhotosPicker(selection: $detailSelection, maxSelectionCount: 9, matching: .images) {
+                Label("添加细节照", systemImage: "photo.on.rectangle")
+            }
+            .disabled(importing)
+            .accessibilityIdentifier("pickLookDetailPhotos")
+            if importing { ProgressView("正在导入照片") }
+            if let failure { Text(failure).foregroundStyle(.red) }
+        }
+        .task(id: lookID) { await reload() }
+        .onChange(of: mainSelection) { _, selection in
+            if let selection { importPhotos([selection], main: true) }
+        }
+        .onChange(of: detailSelection) { _, selections in
+            if !selections.isEmpty { importPhotos(selections, main: false) }
+        }
+        .sheet(item: $opened) { photo in
+            LocalPhotoViewer(url: photo.url, title: photo.isMain ? "主照" : "细节照")
+        }
+    }
+
+    private func reload() async {
+        do { photos = try await media.lookPhotos(lookID: lookID) }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func importPhotos(_ selections: [PhotosPickerItem], main: Bool) {
+        importing = true
+        failure = nil
+        Task {
+            defer { importing = false; mainSelection = nil; detailSelection = [] }
+            do {
+                var images: [Data] = []
+                for selection in selections {
+                    guard let bytes = try await selection.loadTransferable(type: Data.self) else {
+                        throw ProductMediaError.invalidImage
+                    }
+                    images.append(bytes)
+                }
+                try await media.addLookPhotos(lookID: lookID, imageData: images, main: main)
+                await reload()
+            } catch { failure = error.localizedDescription }
+        }
+    }
+}
+
+@ViewBuilder
+func localPhoto(_ url: URL, scaledToFit: Bool = false) -> some View {
+    if let image = UIImage(contentsOfFile: url.path) {
+        Image(uiImage: image).resizable().aspectRatio(contentMode: scaledToFit ? .fit : .fill)
+    } else {
+        Image(systemName: "photo").foregroundStyle(.secondary)
+    }
+}
+
+struct LocalPhotoViewer: View {
+    let url: URL
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            localPhoto(url, scaledToFit: true)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("完成") { dismiss() } }
         }
     }
 }

@@ -274,6 +274,9 @@ final class InventoryJourneyTests: XCTestCase {
 
         openProduct(name)
         XCTAssertEqual(app.staticTexts["lookTitle"].label, name)
+        tapInventoryButton("pickLookMainPhoto")
+        selectPhotoFromPicker()
+        XCTAssertTrue(app.buttons["lookMainPhoto"].waitForExistence(timeout: 20))
         tapInventoryButton("editLook")
         let notesField = app.descendants(matching: .any).matching(identifier: "lookNotes").firstMatch
         for _ in 0..<5 where !notesField.isHittable { app.swipeUp() }
@@ -288,6 +291,7 @@ final class InventoryJourneyTests: XCTestCase {
         app.tabBars.buttons["妆容"].tap()
         openProduct(name)
         XCTAssertTrue(app.staticTexts["lookTitle"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["lookMainPhoto"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.staticTexts["lookNotesDetail"].label, notes)
         let overall = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND value == %@", "整体满意度", "4 星")).firstMatch
         XCTAssertTrue(overall.exists)
@@ -295,6 +299,17 @@ final class InventoryJourneyTests: XCTestCase {
         let snapshot = app.staticTexts[product]
         if !snapshot.exists { app.swipeUp() }
         XCTAssertTrue(snapshot.waitForExistence(timeout: 10))
+        let delete = app.buttons["deleteLook"]
+        for _ in 0..<3 where !delete.isHittable { app.swipeUp() }
+        tapInventoryButton("deleteLook")
+        app.alerts.buttons["移入回收站"].tap()
+        tapInventoryButton("recentlyDeletedLooks")
+        tapInventoryButton("restoreLook")
+        if app.navigationBars["最近删除"].exists {
+            app.navigationBars["最近删除"].buttons.firstMatch.tap()
+        }
+        openProduct(name)
+        XCTAssertTrue(app.buttons["lookMainPhoto"].waitForExistence(timeout: 15))
     }
 
     private func createProduct(_ name: String, category: String, cycle: String? = nil, price: String? = nil) {

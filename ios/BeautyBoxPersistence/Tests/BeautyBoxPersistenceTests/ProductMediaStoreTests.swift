@@ -1,4 +1,5 @@
 import Foundation
+import BeautyBoxCore
 import GRDB
 #if canImport(ImageIO)
 import ImageIO
@@ -8,6 +9,31 @@ import Testing
 
 @Suite("封面文件、事务与清理重试")
 struct ProductMediaStoreTests {
+    @Test func lookPhotoBatchPreservesCoverAndDetails() async throws {
+        let (dir, path) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+        let directory = dir.appendingPathComponent("Media")
+        let media = ProductMediaStore(database: db, directory: directory)
+        let date = try PureDate(isoString: "2026-11-27")
+        _ = try GRDBLookRepository(database: db).createLook(.init(id: "look", name: "妆容", lookDate: date))
+        try await media.installLookPhotos(lookID: "look", photos: [(Data([1]), Data([2]))], main: true)
+        try await media.installLookPhotos(lookID: "look", photos: [(Data([3]), Data([4])), (Data([5]), Data([6]))], main: false)
+        let before = try await media.lookPhotos(lookID: "look")
+        #expect(before.map(\.isMain) == [true, false, false])
+        try db.write { try $0.execute(sql: "CREATE TRIGGER reject_look_photo BEFORE INSERT ON look_photos BEGIN SELECT RAISE(ABORT, 'test'); END") }
+        await #expect(throws: (any Error).self) {
+            try await media.installLookPhotos(lookID: "look", photos: [(Data([7]), Data([8]))], main: true)
+        }
+        #expect(try await media.lookPhotos(lookID: "look").map(\.id) == before.map(\.id))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 6)
+        try db.write { try $0.execute(sql: "DROP TRIGGER reject_look_photo") }
+        try await media.installLookPhotos(lookID: "look", photos: [(Data([9]), Data([0]))], main: true)
+        let after = try await media.lookPhotos(lookID: "look")
+        #expect(Array(after.dropFirst().map(\.id)) == Array(before.dropFirst().map(\.id)))
+        #expect(!FileManager.default.fileExists(atPath: before[0].url.path))
+    }
+
     @Test func replacementRollbackAndSharedReference() async throws {
         let (dir, path) = try TestSupport.makeTempSQLitePath()
         defer { try? FileManager.default.removeItem(at: dir) }
