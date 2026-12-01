@@ -373,7 +373,7 @@ private struct LookDiaryDraft: Identifiable, Sendable {
         id = look?.id ?? UUID().uuidString.lowercased()
         editing = look != nil
         name = look?.name ?? ""
-        date = look.flatMap { LookDiaryDate.date(from: $0.lookDate) } ?? Date()
+        date = look.flatMap { LocalCalendarDate.date(from: $0.lookDate) } ?? Date()
         style = look?.style ?? ""
         scene = look?.scene ?? ""
         tags = entry?.tags ?? []
@@ -387,7 +387,7 @@ private struct LookDiaryDraft: Identifiable, Sendable {
 
     func persist(in database: BeautyBoxDatabase) throws {
         let repository = GRDBLookRepository(database: database)
-        let date = try LookDiaryDate.pureDate(from: date)
+        let date = try LocalCalendarDate.pureDate(from: date)
         let ratings = try LookRatings(selfRating: selfRating, coordinationRating: coordinationRating,
                                       colorRating: colorRating, wearRating: wearRating)
         let privateNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes
@@ -422,7 +422,7 @@ private struct LookDiaryEditor: View {
                     TextField("妆容名称", text: $draft.name)
                         .accessibilityIdentifier("lookName")
                     DatePicker("妆容日期", selection: $draft.date, displayedComponents: .date)
-                        .environment(\.calendar, LookDiaryDate.calendar)
+                        .environment(\.calendar, LocalCalendarDate.calendar)
                 }
                 Section("关联产品") {
                     NavigationLink {
@@ -663,7 +663,7 @@ private struct LookRatingRow: View {
     }
 }
 
-private enum LookDiaryDate {
+enum LocalCalendarDate {
     static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current

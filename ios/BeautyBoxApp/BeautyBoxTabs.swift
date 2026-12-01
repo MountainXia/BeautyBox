@@ -58,7 +58,7 @@ struct BeautyBoxTabs: View {
             }.tabItem { Label("妆匣", systemImage: "shippingbox") }
             LookDiaryTab(inventory: model)
                 .tabItem { Label("妆容", systemImage: "paintbrush") }
-            placeholder("日常", icon: "calendar", description: "测试版暂未开放日常记录")
+            DailyTab(inventory: model).tabItem { Label("日常", systemImage: "calendar") }
             NavigationStack {
                 Form {
                     Picker("首页主币种", selection: Binding(get: { model.spending?.primaryCurrency ?? .cny },
@@ -169,10 +169,6 @@ struct BeautyBoxTabs: View {
         }
     }
 
-    private func placeholder(_ name: String, icon: String, description: String) -> some View {
-        NavigationStack { ContentUnavailableView(description, systemImage: icon).navigationTitle(name) }
-            .tabItem { Label(name, systemImage: icon) }
-    }
 }
 
 private struct InventoryProductRow: View {

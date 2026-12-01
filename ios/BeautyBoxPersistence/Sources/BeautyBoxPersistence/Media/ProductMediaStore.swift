@@ -105,6 +105,22 @@ public actor ProductMediaStore {
         }
     }
 
+    public func addSkinDiary(_ input: SkinDiaryInput, imageData: [Data]) throws {
+        try installSkinDiary(input, photos: imageData.map(prepareImage))
+    }
+
+    func installSkinDiary(_ input: SkinDiaryInput, photos: [(original: Data, thumbnail: Data)]) throws {
+        if photos.isEmpty {
+            try database.write {
+                try GRDBDailyRepository.insertDiary(input, assetIDs: [], in: $0, now: BeautyBoxMigrator.utcNowISO8601())
+            }
+        } else {
+            try writePhotoAssets(photos) { db, ids, now in
+                try GRDBDailyRepository.insertDiary(input, assetIDs: ids, in: db, now: now)
+            }
+        }
+    }
+
     func installLookPhotos(lookID: String, photos: [(original: Data, thumbnail: Data)], main: Bool) throws {
         guard !photos.isEmpty else { return }
         guard !main || photos.count == 1 else { throw ProductMediaError.invalidImage }

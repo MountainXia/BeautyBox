@@ -27,7 +27,7 @@ struct WearTimeline: View {
                     if let value = review.oxidation { LabeledContent("暗沉", value: "\(value) / 4") }
                     if let value = review.oil { LabeledContent("出油", value: "\(value) / 4") }
                     if let notes = review.notes { Text(notes) }
-                    if let assetID = review.assetID { WearPhoto(media: services.media, id: assetID) }
+                    if let assetID = review.assetID { StoredPhotoPreview(media: services.media, id: assetID, title: "持妆照片") }
                 }
             }
         }
@@ -55,22 +55,23 @@ struct WearTimeline: View {
     }
 }
 
-private struct WearPhoto: View {
+struct StoredPhotoPreview: View {
     let media: ProductMediaStore
     let id: String
+    let title: String
     @State private var photo: URL?
     @State private var thumbnail: URL?
     @State private var showing = false
 
     var body: some View {
         if let thumbnail {
-            Button("查看持妆照片", systemImage: "photo") { showing = true }
+            Button("查看\(title)", systemImage: "photo") { showing = true }
                 .sheet(isPresented: $showing) {
-                    if let photo { LocalPhotoViewer(url: photo, title: "持妆照片") }
+                    if let photo { LocalPhotoViewer(url: photo, title: title) }
                 }
             localPhoto(thumbnail, scaledToFit: true).frame(maxHeight: 200)
         } else {
-            Label("持妆照片", systemImage: "photo")
+            Label(title, systemImage: "photo")
                 .task(id: id) {
                     photo = try? await media.assetURL(id: id)
                     thumbnail = try? await media.assetURL(id: id, thumbnail: true)
