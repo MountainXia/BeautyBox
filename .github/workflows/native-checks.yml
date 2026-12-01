@@ -96,6 +96,47 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" -resultBundlePath "$RUNNER_TEMP/bb-ui.xcresult" test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
+      - name: Export native previews from the simulator
+        if: success()
+        run: |
+          directory="$RUNNER_TEMP/bb-preview"
+          mkdir -p "$directory/attachments" "$directory/screens"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/bb-ui.xcresult" --output-path "$directory/attachments"
+          python3 - "$directory" <<'PYTHON'
+          import base64, json, shutil, subprocess, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          expected = ("01-home", "02-inventory", "03-product")
+          exported = set()
+          attachments = root / "attachments"
+          for test in json.loads((attachments / "manifest.json").read_text()):
+              for attachment in test["attachments"]:
+                  name = attachment["suggestedHumanReadableName"]
+                  screen = next((screen for screen in expected if name.startswith("BeautyBoxPreview-" + screen)), None)
+                  if screen is None or screen in exported:
+                      continue
+                  original = attachments / attachment["exportedFileName"]
+                  shutil.copyfile(original, root / "screens" / (screen + original.suffix))
+                  preview = root / (screen + ".jpg")
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "70",
+                                  "-Z", "800", str(original), "--out", str(preview)],
+                                 check=True, stdout=subprocess.DEVNULL)
+                  encoded = base64.b64encode(preview.read_bytes()).decode("ascii")
+                  parts = [encoded[i:i + 12000] for i in range(0, len(encoded), 12000)]
+                  for index, part in enumerate(parts):
+                      print(f"::notice title=BeautyBoxPreview-{screen}::{index + 1}/{len(parts)} {part}")
+                  exported.add(screen)
+          if exported != set(expected):
+              raise SystemExit(f"Missing simulator previews: {sorted(set(expected) - exported)}")
+          PYTHON
+      - name: Save original native previews
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beautybox-native-previews
+          path: ${{ runner.temp }}/bb-preview/screens
+          if-no-files-found: error
+          retention-days: 7
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |

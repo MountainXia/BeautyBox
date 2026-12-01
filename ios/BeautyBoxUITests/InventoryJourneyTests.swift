@@ -40,10 +40,23 @@ final class InventoryJourneyTests: XCTestCase {
         assertCover()
         app.terminate()
         app.launch()
+        let home = app.tabBars.buttons["首页"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        home.tap()
+        capturePreview("01-home")
         app.tabBars.buttons["妆匣"].tap()
+        capturePreview("02-inventory")
         openProduct(original)
         assertShade(shade)
         assertCover()
+        capturePreview("03-product")
+    }
+
+    private func capturePreview(_ name: String) {
+        let preview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        preview.name = "BeautyBoxPreview-\(name)"
+        preview.lifetime = .keepAlways
+        add(preview)
     }
 
     private func selectPhotoFromPicker(file: StaticString = #filePath, line: UInt = #line) {
