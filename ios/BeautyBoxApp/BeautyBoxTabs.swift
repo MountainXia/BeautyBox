@@ -123,6 +123,7 @@ struct ProductDetail: View {
     let id: String
     @State private var route: EditorRoute?
     @State private var lifecycleRoute: ItemLifecycleChange?
+    @State private var expiryRoute: OwnedItem?
     @State private var expandedLifecycleItemID: String?
     @State private var showPhotoPicker = false
     @State private var picked: PhotosPickerItem?
@@ -193,10 +194,7 @@ struct ProductDetail: View {
                             }
                         }
                         if let money = owned.item.purchasePrice { LabeledContent("购买金额", value: money.displayString) }
-                        if let confirmed = owned.expiry.confirmedExpiryDate { LabeledContent("用户确认到期日", value: confirmed.isoString) }
-                        if let computed = owned.expiry.computedExpiryDate { LabeledContent("系统推算到期日", value: computed.isoString) }
-                        LabeledContent("展示到期日", value: owned.expiry.effectiveExpiryDate?.isoString ?? "未记录")
-                        if owned.expiry.needsReconfirmationPrompt { Text("原始日期已变更，请复核已确认的到期日。") }
+                        expiryRows(for: owned)
                         Button("编辑产品与本件信息") { edit(entry, owned) }.accessibilityIdentifier("editItem")
                         if owned.item.lifecycleStatus != .unrecorded {
                             Menu("更多操作") {
@@ -213,6 +211,7 @@ struct ProductDetail: View {
         .photosPicker(isPresented: $showPhotoPicker, selection: $picked, matching: .images)
         .sheet(item: $route) { ProductEditor(model: model, draft: $0.draft) }
         .sheet(item: $lifecycleRoute) { ItemLifecycleEditor(model: model, change: $0) }
+        .sheet(item: $expiryRoute) { ItemExpiryConfirmationEditor(model: model, owned: $0) }
         .task(id: id) { await loadCover() }
         .onChange(of: picked) { _, photo in
             guard let photo else { return }
@@ -226,6 +225,27 @@ struct ProductDetail: View {
                 } catch { failure = error.localizedDescription }
             }
         }
+    }
+
+    @ViewBuilder
+    private func expiryRows(for owned: OwnedItem) -> some View {
+        if let confirmed = owned.expiry.confirmedExpiryDate {
+            LabeledContent("用户确认到期日", value: confirmed.isoString)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("用户确认到期日")
+                .accessibilityValue(confirmed.isoString)
+                .accessibilityIdentifier("confirmedExpiry")
+        }
+        if let computed = owned.expiry.computedExpiryDate {
+            LabeledContent("系统推算到期日", value: computed.isoString)
+        }
+        LabeledContent("展示到期日", value: owned.expiry.effectiveExpiryDate?.isoString ?? "未记录")
+        if owned.expiry.needsReconfirmationPrompt { Text("原始日期已变更，请复核已确认的到期日。") }
+        Button(owned.expiry.confirmedExpiryDate == nil ? "确认到期日" : "修改确认到期日") {
+            expiryRoute = owned
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("expiryConfirm")
     }
 
     private func edit(_ entry: InventoryEntry, _ item: OwnedItem?) {
@@ -244,6 +264,80 @@ struct ProductDetail: View {
         do {
             lifecycleRoute = try ItemLifecycleChange(item: item, target: target, today: InventoryModel.today())
         } catch { model.message = error.localizedDescription }
+    }
+}
+
+private struct ItemExpiryConfirmationEditor: View {
+    let model: InventoryModel
+    let owned: OwnedItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var dateText = ""
+    @State private var saving = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if owned.expiry.needsReconfirmationPrompt {
+                    Section {
+                        Text("到期日相关信息已变更。请核对当前确认日期和新的推算日期。")
+                    }
+                }
+                Section("用户确认到期日") {
+                    TextField("YYYY-MM-DD", text: $dateText)
+                        .keyboardType(.numbersAndPunctuation)
+                        .accessibilityIdentifier("expiryManualDate")
+                }
+                Section("系统推算") {
+                    if let computed = owned.expiry.computedExpiryDate {
+                        LabeledContent("系统推算到期日", value: computed.isoString)
+                        Button("采纳推算到期日") { save(.adoptComputed(expectedDate: computed)) }
+                            .accessibilityIdentifier("adoptExpiry")
+                    } else {
+                        Text("暂无推算到期日")
+                    }
+                }
+                if let failure {
+                    Text(failure).foregroundStyle(.red)
+                }
+            }
+            .disabled(saving)
+            .navigationTitle("确认到期日")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        do {
+                            let date = try PureDate(isoString: dateText.trimmingCharacters(in: .whitespacesAndNewlines))
+                            save(.manual(date))
+                        } catch {
+                            failure = "请输入有效日期，格式为 YYYY-MM-DD。"
+                        }
+                    }
+                    .disabled(saving || dateText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("saveExpiryConfirmation")
+                }
+            }
+            .onAppear { dateText = owned.expiry.confirmedExpiryDate?.isoString ?? "" }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private func save(_ choice: ExpiryConfirmationChoice) {
+        saving = true
+        failure = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await model.confirmExpiry(itemID: owned.id, choice: choice)
+                dismiss()
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
     }
 }
 

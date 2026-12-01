@@ -166,23 +166,34 @@ struct ProductItemRepositoryTests {
         #expect(openedRes.record.computedExpiryBasis == "min_unopened_and_pao")
 
         // 2. 写入用户手动确认日期后，重新调整 raw_input 不静默覆盖 confirmed_expiry_date
-        var domainAfterOpen = try openedRes.record.toDomainItem()
         let confirmedAt = "2026-11-27T10:03:00Z"
-        let fp = ExpiryEngine.inputFingerprint(for: ExpiryRawInputs(
-            lifecycleStatus: .inUse,
-            manufactureDate: domainAfterOpen.manufactureDate,
-            unopenedShelfMonths: domainAfterOpen.unopenedShelfMonths,
-            openedDate: domainAfterOpen.openedDate,
-            paoMonths: domainAfterOpen.paoMonths
-        ))
-        domainAfterOpen.confirmedExpiryDate = d("2027-12-15")
-        domainAfterOpen.expiryConfirmedAt = confirmedAt
-        domainAfterOpen.confirmedInputFingerprint = fp
+        let manual = try itemRepo.confirmExpiry(
+            itemId: "cream-1", choice: .manual(d("2027-12-15")), today: today, nowISO: confirmedAt
+        )
+        #expect(manual.confirmedExpiryDate == "2027-12-15")
+        #expect(manual.expiryConfirmedAt == confirmedAt)
+        #expect(manual.confirmedInputFingerprint == openedRes.expiryEvaluation.currentInputFingerprint)
+        #expect(manual.computedExpiryDate == openedRes.record.computedExpiryDate)
+        var domainAfterOpen = try openedRes.record.toDomainItem() // 模拟确认前已经打开的普通编辑草稿。
         domainAfterOpen.paoMonths = 6 // 改为 6 个月 -> 2027-05-27
 
         let updatedRecord = try itemRepo.updateItem(domainAfterOpen, today: today, nowISO: "2026-11-27T10:04:00Z")
         #expect(updatedRecord.computedExpiryDate == "2027-05-27")
         #expect(updatedRecord.confirmedExpiryDate == "2027-12-15") // 保护不被静默覆盖
+        let changed = try itemRepo.evaluateExpiry(for: updatedRecord.toDomainItem(), aggregate: prod, today: today)
+        #expect(changed.needsReconfirmationPrompt)
+        #expect(changed.effectiveExpiryDate == d("2027-12-15"))
+        #expect(throws: PersistenceError.computedExpiryChanged) {
+            try itemRepo.confirmExpiry(itemId: "cream-1", choice: .adoptComputed(expectedDate: d("2027-08-27")), today: today)
+        }
+        #expect(try itemRepo.fetchItem(id: "cream-1")?.confirmedExpiryDate == "2027-12-15")
+        #expect(try itemRepo.fetchItem(id: "cream-1")?.expiryConfirmedAt == confirmedAt)
+        let adopted = try itemRepo.confirmExpiry(itemId: "cream-1",
+            choice: .adoptComputed(expectedDate: d("2027-05-27")), today: today, nowISO: "2026-11-27T10:04:01Z")
+        #expect(adopted.confirmedExpiryDate == "2027-05-27")
+        #expect(adopted.confirmedInputFingerprint == changed.currentInputFingerprint)
+        let reconfirmed = try itemRepo.evaluateExpiry(for: adopted.toDomainItem(), aggregate: prod, today: today)
+        #expect(!reconfirmed.needsReconfirmationPrompt)
 
         // 3. 标记已用完需二次确认，成功后残量归零，活跃件数降为 0，历史总消费仍计入
         #expect(throws: DomainError.self) {

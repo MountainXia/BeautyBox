@@ -26,6 +26,11 @@ public struct PersistedLifecycleTransition: Equatable, Sendable {
     public let expiryEvaluation: ExpiryEvaluationResult
 }
 
+public enum ExpiryConfirmationChoice: Sendable {
+    case manual(PureDate)
+    case adoptComputed(expectedDate: PureDate)
+}
+
 /// 单件/单盒实物持久层访问契约，所有规则计算统一委托 `BeautyBoxCore` 并运行在 SQLite 事务内。
 public protocol ProductItemRepository: Sendable {
     func createItem(_ input: CreateProductItemInput, today: PureDate, nowISO: String) throws -> ProductItemRecord
@@ -34,6 +39,7 @@ public protocol ProductItemRepository: Sendable {
     func listItems(productId: String, includeDeleted: Bool) throws -> [ProductItemRecord]
     func updateItem(_ item: ProductItem, acquireChannel: String?, today: PureDate, nowISO: String) throws -> ProductItemRecord
     func transitionLifecycle(itemId: String, request: LifecycleTransitionRequest, nowISO: String) throws -> PersistedLifecycleTransition
+    func confirmExpiry(itemId: String, choice: ExpiryConfirmationChoice, today: PureDate, nowISO: String) throws -> ProductItemRecord
     func deleteItemIfUnreferenced(id: String) throws
     func fetchSpendSummary(primaryCurrency: CurrencyCode) throws -> MoneySummary
 }
@@ -133,6 +139,10 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
            String(previousUsage.prefix(10)) == item.lastUsedAt?.isoString {
             updated.lastUsedAt = previousUsage
         }
+        // 普通编辑携带的快照可能早于最近一次确认，确认字段以事务内读到的记录为准。
+        updated.confirmedExpiryDate = oldRecord.confirmedExpiryDate
+        updated.expiryConfirmedAt = oldRecord.expiryConfirmedAt
+        updated.confirmedInputFingerprint = oldRecord.confirmedInputFingerprint
         updated.migrationLegacyStatus = oldRecord.migrationLegacyStatus
         updated.migrationReviewStatus = oldRecord.migrationReviewStatus
         updated.migrationAuditJson = oldRecord.migrationAuditJson
@@ -208,6 +218,51 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
 
             try record.update(db)
             return PersistedLifecycleTransition(record: record, outcome: outcome, expiryEvaluation: expiry)
+        }
+    }
+
+    public func confirmExpiry(
+        itemId: String,
+        choice: ExpiryConfirmationChoice,
+        today: PureDate,
+        nowISO: String = BeautyBoxMigrator.utcNowISO8601()
+    ) throws -> ProductItemRecord {
+        try database.write { db in
+            guard var record = try ProductItemRecord.fetchOne(
+                db,
+                sql: "SELECT * FROM product_items WHERE id = ?;",
+                arguments: [itemId]
+            ) else {
+                throw PersistenceError.recordNotFound(entity: "product_items", id: itemId)
+            }
+            guard record.deletedAt == nil else {
+                throw PersistenceError.alreadyInTrash(entity: "product_items", id: itemId)
+            }
+
+            let item = try record.toDomainItem()
+            let aggregate = try requireProductAggregate(in: db, productId: item.productId)
+            let inputs = expiryInputs(for: item, aggregate: aggregate)
+            let date: PureDate
+            switch choice {
+            case .manual(let manualDate):
+                date = manualDate
+            case .adoptComputed(let expectedDate):
+                let current = try ExpiryEngine.evaluate(inputs: inputs, today: today)
+                guard current.computedExpiryDate == expectedDate else {
+                    throw PersistenceError.computedExpiryChanged
+                }
+                date = expectedDate
+            }
+
+            let confirmation = ExpiryEngine.makeConfirmationState(
+                confirmedExpiryDate: date, confirmedAtISO8601: nowISO, inputs: inputs
+            )
+            record.confirmedExpiryDate = confirmation.confirmedExpiryDate?.isoString
+            record.expiryConfirmedAt = confirmation.expiryConfirmedAt
+            record.confirmedInputFingerprint = confirmation.confirmedInputFingerprint
+            record.updatedAt = nowISO
+            try record.update(db)
+            return record
         }
     }
 
@@ -303,7 +358,18 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
         aggregate: ProductAggregate,
         today: PureDate
     ) throws -> ExpiryEvaluationResult {
-        let rawInputs = ExpiryRawInputs(
+        let confirmation = ExpiryConfirmationState(
+            confirmedExpiryDate: item.confirmedExpiryDate,
+            expiryConfirmedAt: item.expiryConfirmedAt,
+            confirmedInputFingerprint: item.confirmedInputFingerprint
+        )
+        return try ExpiryEngine.evaluate(
+            inputs: expiryInputs(for: item, aggregate: aggregate), confirmation: confirmation, today: today
+        )
+    }
+
+    private func expiryInputs(for item: ProductItem, aggregate: ProductAggregate) -> ExpiryRawInputs {
+        ExpiryRawInputs(
             lifecycleStatus: item.lifecycleStatus,
             expiryManagementMode: aggregate.product.category.expiryManagementMode,
             isLens: aggregate.product.category.isLensCategory,
@@ -315,11 +381,5 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
             openedDate: item.openedDate,
             paoMonths: item.paoMonths
         )
-        let confirmation = ExpiryConfirmationState(
-            confirmedExpiryDate: item.confirmedExpiryDate,
-            expiryConfirmedAt: item.expiryConfirmedAt,
-            confirmedInputFingerprint: item.confirmedInputFingerprint
-        )
-        return try ExpiryEngine.evaluate(inputs: rawInputs, confirmation: confirmation, today: today)
     }
 }

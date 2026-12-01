@@ -21,6 +21,7 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
     case invalidLookDuration(Int)
     case cannotLinkTrashedItem(itemId: String)
     case invalidTimestampFormat(String)
+    case computedExpiryChanged
 
     public var errorDescription: String? {
         switch self {
@@ -62,6 +63,8 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
             return "不能将已进入回收站的实物(\(itemId))关联到妆容记录"
         case .invalidTimestampFormat(let raw):
             return "时间戳格式无效（需 ISO-8601）：\(raw)"
+        case .computedExpiryChanged:
+            return "系统推算到期日已变更，请关闭后重新打开确认页面。"
         }
     }
 }

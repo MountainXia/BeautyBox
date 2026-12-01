@@ -13,6 +13,7 @@ final class InventoryJourneyTests: XCTestCase {
     func testCreateEditImportCoverAndReadAfterRelaunch() {
         let original = "Test-Lipstick-" + String(UUID().uuidString.prefix(8))
         let shade = "Coral 08"
+        let confirmedDate = "2031-06-05"
         app.tabBars.buttons["妆匣"].tap()
         app.buttons["newProduct"].tap()
         app.buttons["chooseCategory"].tap()
@@ -39,8 +40,10 @@ final class InventoryJourneyTests: XCTestCase {
         assertLifecycle("使用中")
         changeLifecycle("finished", label: "标记为已用完")
         assertLifecycle("已用完")
+        confirmExpiry(confirmedDate)
+        assertConfirmedExpiry(confirmedDate)
         let pickerButton = app.buttons["pickCover"]
-        if !pickerButton.isHittable { app.swipeDown() }
+        for _ in 0..<3 where !pickerButton.isHittable { app.swipeDown() }
         pickerButton.tap()
         selectPhotoFromPicker()
         XCTAssertTrue(pickerButton.wait(for: \.isHittable, toEqual: true, timeout: 20), "选中图片后相册面板应关闭")
@@ -52,6 +55,28 @@ final class InventoryJourneyTests: XCTestCase {
         assertShade(shade)
         assertCover()
         assertLifecycle("已用完")
+        assertConfirmedExpiry(confirmedDate)
+    }
+
+    private func confirmExpiry(_ date: String) {
+        let action = app.buttons["expiryConfirm"]
+        for _ in 0..<3 where !action.isHittable { app.swipeUp() }
+        XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        action.tap()
+        let field = app.textFields["expiryManualDate"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText(date)
+        let save = app.buttons["saveExpiryConfirmation"]
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+    }
+
+    private func assertConfirmedExpiry(_ date: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.descendants(matching: .any).matching(identifier: "confirmedExpiry").firstMatch
+        for _ in 0..<3 where !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10), file: file, line: line)
+        XCTAssertEqual(row.value as? String, date, file: file, line: line)
     }
 
     private func changeLifecycle(_ state: String, label: String, cancel: Bool = false) {

@@ -89,6 +89,17 @@ final class InventoryModel {
         catch { message = "状态已保存，刷新时出错。请重新打开妆匣。" }
     }
 
+    func confirmExpiry(itemID: String, choice: ExpiryConfirmationChoice) async throws {
+        let db = services.database
+        _ = try await Task.detached {
+            try GRDBProductItemRepository(database: db).confirmExpiry(
+                itemId: itemID, choice: choice, today: InventoryModel.today()
+            )
+        }.value
+        do { try await reload() }
+        catch { message = "到期日已保存，刷新时出错。请重新打开妆匣。" }
+    }
+
     func save(_ draft: ProductDraft) async throws {
         let db = services.database
         try await Task.detached { try draft.persist(in: db) }.value
