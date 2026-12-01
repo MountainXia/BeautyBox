@@ -82,6 +82,29 @@ public actor ProductMediaStore {
         try installLookPhotos(lookID: lookID, photos: imageData.map(prepareImage), main: main)
     }
 
+    public func addWearReview(_ input: WearReviewInput, imageData: Data?) throws {
+        try installWearReview(input, photo: imageData.map(prepareImage))
+    }
+
+    func installWearReview(_ input: WearReviewInput, photo: (original: Data, thumbnail: Data)?) throws {
+        if let photo {
+            try writePhotoAssets([photo]) { db, ids, now in
+                try GRDBWearReviewRepository.insert(input, assetID: ids[0], in: db, now: now)
+            }
+        } else {
+            try database.write {
+                try GRDBWearReviewRepository.insert(input, assetID: nil, in: $0, now: BeautyBoxMigrator.utcNowISO8601())
+            }
+        }
+    }
+
+    public func assetURL(id: String, thumbnail: Bool = false) throws -> URL? {
+        try database.read { db in
+            guard let asset = try MediaAssetRecord.fetchOne(db, key: id) else { return nil }
+            return try safeURL(thumbnail ? asset.thumbnailPath ?? asset.relativePath : asset.relativePath)
+        }
+    }
+
     func installLookPhotos(lookID: String, photos: [(original: Data, thumbnail: Data)], main: Bool) throws {
         guard !photos.isEmpty else { return }
         guard !main || photos.count == 1 else { throw ProductMediaError.invalidImage }

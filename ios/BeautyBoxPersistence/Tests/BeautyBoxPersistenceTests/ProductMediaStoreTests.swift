@@ -9,6 +9,31 @@ import Testing
 
 @Suite("封面文件、事务与清理重试")
 struct ProductMediaStoreTests {
+    @Test func wearReviewPersistsItsPhotoAndRejectsInvalidCustomTime() async throws {
+        let (dir, path) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+        let media = ProductMediaStore(database: db, directory: dir.appendingPathComponent("Media"))
+        let reviews = GRDBWearReviewRepository(database: db)
+        let date = try PureDate(isoString: "2026-11-27")
+        _ = try GRDBLookRepository(database: db).createLook(.init(id: "wear", name: "持妆妆容", lookDate: date))
+        await #expect(throws: WearReviewError.invalidMinutes) {
+            try await media.installWearReview(.init(lookID: "wear", timepoint: .custom, customMinutes: -1),
+                                              photo: (Data([1]), Data([2])))
+        }
+        try await media.installWearReview(.init(lookID: "wear", timepoint: .h4, makeupLoss: 2, oil: 0, notes: "测试"),
+                                          photo: (Data([3]), Data([4])))
+        let saved = try #require(try reviews.list(lookID: "wear").first)
+        #expect(try reviews.list(lookID: "wear").count == 1)
+        #expect(saved.minutes == 240)
+        #expect(saved.oil == 0)
+        #expect(saved.oxidation == nil)
+        let id = try #require(saved.assetID)
+        let file = try #require(try await media.assetURL(id: id))
+        #expect(try Data(contentsOf: file) == Data([3]))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path).count == 2)
+    }
+
     @Test func lookPhotoBatchPreservesCoverAndDetails() async throws {
         let (dir, path) = try TestSupport.makeTempSQLitePath()
         defer { try? FileManager.default.removeItem(at: dir) }

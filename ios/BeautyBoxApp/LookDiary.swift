@@ -58,7 +58,7 @@ struct LookDiaryTab: View {
             }
             .navigationDestination(for: String.self) { id in
                 if let entry = model.looks.first(where: { $0.look.id == id }) {
-                    LookDiaryDetail(entry: entry, media: inventory.services.media, edit: { editor = LookDiaryDraft(entry: entry) },
+                    LookDiaryDetail(entry: entry, services: inventory.services, edit: { editor = LookDiaryDraft(entry: entry) },
                                     remove: { try await model.delete(id: id) })
                 } else {
                     ContentUnavailableView("无法找到妆容记录", systemImage: "paintbrush")
@@ -160,7 +160,7 @@ private struct RecentlyDeletedLooks: View {
 
 private struct LookDiaryDetail: View {
     let entry: LookAggregate
-    let media: ProductMediaStore
+    let services: AppStorageServices
     let edit: () -> Void
     let remove: () async throws -> Void
     @State private var confirmRemove = false
@@ -182,7 +182,13 @@ private struct LookDiaryDetail: View {
                 if let scene = look.scene { LabeledContent("适用场景", value: scene) }
                 if !entry.tags.isEmpty { LabeledContent("标签", value: entry.tags.joined(separator: "、")) }
             }
-            LookPhotoSection(lookID: look.id, media: media)
+            LookPhotoSection(lookID: look.id, media: services.media)
+            NavigationLink {
+                WearTimeline(lookID: look.id, services: services)
+            } label: {
+                Label("持妆时间线", systemImage: "clock")
+            }
+            .accessibilityIdentifier("openWearTimeline")
             if ratings.contains(where: { $0.1 != nil }) {
                 Section("评分") {
                     ForEach(ratings, id: \.0) { title, value in
