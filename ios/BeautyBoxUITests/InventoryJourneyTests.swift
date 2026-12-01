@@ -226,6 +226,44 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(expected.waitForExistence(timeout: 15), file: file, line: line)
     }
 
+    func testCreateEditAndReloadLookDiary() {
+        let name = "Test-Look-" + String(UUID().uuidString.prefix(8))
+        let notes = "This is a private test note."
+        app.tabBars.buttons["妆容"].tap()
+        tapInventoryButton("newLook")
+        let nameField = app.textFields["lookName"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        nameField.tap()
+        nameField.typeText(name)
+        let rating = app.buttons["lookRating-self-4"]
+        for _ in 0..<5 where !rating.isHittable { app.swipeUp() }
+        tapInventoryButton("lookRating-self-4")
+        let save = app.buttons["saveLook"]
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+
+        openProduct(name)
+        XCTAssertEqual(app.staticTexts["lookTitle"].label, name)
+        tapInventoryButton("editLook")
+        let notesField = app.descendants(matching: .any).matching(identifier: "lookNotes").firstMatch
+        for _ in 0..<5 where !notesField.isHittable { app.swipeUp() }
+        XCTAssertTrue(notesField.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        notesField.tap()
+        notesField.typeText(notes)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["妆容"].tap()
+        openProduct(name)
+        XCTAssertTrue(app.staticTexts["lookTitle"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["lookNotesDetail"].label, notes)
+        let overall = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND value == %@", "整体满意度", "4 星")).firstMatch
+        XCTAssertTrue(overall.exists)
+        XCTAssertFalse(app.staticTexts["妆容协调度"].exists)
+    }
+
     private func createProduct(_ name: String, category: String, cycle: String? = nil, price: String? = nil) {
         tapInventoryButton("newProduct")
         tapInventoryButton("chooseCategory")

@@ -80,6 +80,7 @@ public struct UpdateLookInput: Sendable {
     public let tags: [String]
     public let notesPrivate: String?
     public let replaceLinkedItems: [LookItemLinkInput]?
+    public let preserveTimingAndCover: Bool
 
     public init(
         name: String,
@@ -94,7 +95,8 @@ public struct UpdateLookInput: Sendable {
         ratings: LookRatings = try! LookRatings(),
         tags: [String] = [],
         notesPrivate: String? = nil,
-        replaceLinkedItems: [LookItemLinkInput]? = nil
+        replaceLinkedItems: [LookItemLinkInput]? = nil,
+        preserveTimingAndCover: Bool = false
     ) {
         self.name = name
         self.lookDate = lookDate
@@ -109,6 +111,7 @@ public struct UpdateLookInput: Sendable {
         self.tags = tags
         self.notesPrivate = notesPrivate
         self.replaceLinkedItems = replaceLinkedItems
+        self.preserveTimingAndCover = preserveTimingAndCover
     }
 }
 
@@ -207,16 +210,21 @@ public final class GRDBLookRepository: LookRepository, Sendable {
             guard var look = try LookRecord.fetchOne(db, sql: "SELECT * FROM looks WHERE id = ?;", arguments: [id]) else {
                 throw PersistenceError.recordNotFound(entity: "looks", id: id)
             }
+            guard look.deletedAt == nil else {
+                throw PersistenceError.alreadyInTrash(entity: "looks", id: id)
+            }
 
             look.name = input.name.trimmingCharacters(in: .whitespacesAndNewlines)
             look.lookDate = input.lookDate.isoString
             look.style = input.style?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmptyString
             look.scene = input.scene?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmptyString
-            look.startedAt = input.startedAt
-            look.finishedAt = input.finishedAt
-            look.durationMinutes = input.durationMinutes
-            look.durationSource = input.durationSource
-            look.coverAssetId = input.coverAssetId
+            if !input.preserveTimingAndCover {
+                look.startedAt = input.startedAt
+                look.finishedAt = input.finishedAt
+                look.durationMinutes = input.durationMinutes
+                look.durationSource = input.durationSource
+                look.coverAssetId = input.coverAssetId
+            }
             look.selfRating = input.ratings.selfRating
             look.coordinationRating = input.ratings.coordinationRating
             look.colorRating = input.ratings.colorRating

@@ -29,6 +29,16 @@
 			"path" = "ProductEditor.swift";
 			"sourceTree" = "<group>";
 		};
+		"5328E9B91DB43EC8104756F7" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "LookDiary.swift";
+			"sourceTree" = "<group>";
+		};
+		"96E1EFA034C45FE27DAE3E30" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "5328E9B91DB43EC8104756F7";
+		};
 		"EE3736FBD115447F654EC64E" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "6AA459B2DA1880827835B0D9";
@@ -48,12 +58,12 @@
 		"878A52FC5FF6A57D50B7B870" = {
 			"isa" = "PBXSourcesBuildPhase";
 			"buildActionMask" = "2147483647";
-			"files" = ("EE3736FBD115447F654EC64E", "AA68C2D5AD627D8D1B6BAC59", "A9D324735D4903F7B09E8CE0", "AEC6BDC29A7D190B2547B798");
+			"files" = ("EE3736FBD115447F654EC64E", "AA68C2D5AD627D8D1B6BAC59", "A9D324735D4903F7B09E8CE0", "AEC6BDC29A7D190B2547B798", "96E1EFA034C45FE27DAE3E30");
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
 		"A172CEDCAE47474B615C54D5" = {
 			"isa" = "PBXGroup";
-			"children" = ("6AA459B2DA1880827835B0D9", "DCC8FA8F5CA3DA6287C6F08B", "A405F2DD155AEF312A78B929", "90C281B5BF31DD013D2BC25C");
+			"children" = ("6AA459B2DA1880827835B0D9", "DCC8FA8F5CA3DA6287C6F08B", "A405F2DD155AEF312A78B929", "90C281B5BF31DD013D2BC25C", "5328E9B91DB43EC8104756F7");
 			"path" = "BeautyBoxApp";
 			"sourceTree" = "<group>";
 		};

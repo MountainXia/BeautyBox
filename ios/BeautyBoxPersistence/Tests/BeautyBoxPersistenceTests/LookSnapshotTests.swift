@@ -8,6 +8,64 @@ import Testing
 struct LookSnapshotTests {
     private let d = { (iso: String) -> PureDate in try! PureDate(isoString: iso) }
 
+    @Test("妆容基本信息编辑保留主照、细节照、耗时和历史实物快照")
+    func detailsEditPreservesIndependentLookData() throws {
+        let migration = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [migration])
+        let looks = GRDBLookRepository(database: db)
+        let now = "2026-11-27T10:00:00Z"
+        let today = d("2026-11-27")
+        let productID = "details-edit-product"
+        let item = try ProductItem(id: "details-edit-item", productId: productID)
+        _ = try GRDBProductRepository(database: db).createProduct(
+            CreateProductInput(id: productID, categoryId: "cat-seed-l3_mk_lip_stick"),
+            firstItem: CreateProductItemInput(item: item), today: today, nowISO: now
+        )
+        try db.write { conn in
+            for (id, hash) in [("details-main", "a"), ("details-photo", "b")] {
+                try MediaAssetRecord(id: id, relativePath: "Media/\(id).jpg", mimeType: "image/jpeg",
+                                     byteSize: 1, sha256: String(repeating: hash, count: 64),
+                                     createdAt: now, updatedAt: now).insert(conn)
+            }
+        }
+        let initial = try looks.createLook(CreateLookInput(
+            id: "look-details", name: "初始标题", lookDate: today, startedAt: now, finishedAt: "2026-11-27T10:10:00Z",
+            durationMinutes: 10, durationSource: "manual", coverAssetId: "details-main",
+            linkedItems: [LookItemLinkInput(productItemId: item.id)]
+        ))
+        try db.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO look_photos (id, look_id, asset_id, photo_role, created_at)
+                VALUES ('detail-ref', 'look-details', 'details-photo', 'detail', ?);
+                """, arguments: [now])
+        }
+
+        let input = UpdateLookInput(name: "更新标题", lookDate: today, style: "清透通勤",
+                                    ratings: try LookRatings(wearRating: 4), tags: ["周末"],
+                                    notesPrivate: "私人笔记", preserveTimingAndCover: true)
+        let saved = try looks.updateLook(id: initial.look.id, input: input)
+        #expect(saved.look.name == "更新标题")
+        #expect(saved.look.style == "清透通勤")
+        #expect(saved.look.wearRating == 4)
+        #expect(saved.look.selfRating == nil)
+        #expect(saved.look.notesPrivate == "私人笔记")
+        #expect(saved.tags == ["周末"])
+        #expect(saved.linkedItems == initial.linkedItems)
+        #expect(saved.look.coverAssetId == initial.look.coverAssetId)
+        #expect(saved.look.startedAt == initial.look.startedAt)
+        #expect(saved.look.finishedAt == initial.look.finishedAt)
+        #expect(saved.look.durationMinutes == 10)
+        #expect(saved.look.durationSource == "manual")
+        let detail = try db.read { conn in
+            try String.fetchOne(conn, sql: "SELECT asset_id FROM look_photos WHERE id = 'detail-ref';")
+        }
+        #expect(detail == "details-photo")
+        _ = try GRDBTrashRepository(database: db).softDeleteLook(id: initial.look.id)
+        #expect(throws: PersistenceError.alreadyInTrash(entity: "looks", id: initial.look.id)) {
+            _ = try looks.updateLook(id: initial.look.id, input: input)
+        }
+    }
+
     @Test("四项评分真 NULL 语义与范围拦截、关联美瞳左右眼快照与多表失败回滚")
     func lookRatingsAndAtomicSnapshotCreation() throws {
         let v1 = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
