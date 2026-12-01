@@ -30,7 +30,7 @@ struct ProductDraft: Sendable {
         shade = product?.shade ?? ""
         name = product?.isCustomName == true ? product?.name ?? "" : ""
         price = item?.item.purchasePrice?.decimalString ?? ""
-        self.currency = item?.item.purchasePrice?.currency ?? currency
+        self.currency = item.flatMap { try? CurrencyCode.parse($0.record.currencyCode) } ?? currency
         initialStatus = item?.item.lifecycleStatus ?? .unrecorded
         manufactureDate = item?.item.manufactureDate?.isoString ?? ""
         shelfMonths = item?.item.unopenedShelfMonths.map(String.init) ?? ""
@@ -150,6 +150,7 @@ struct ProductEditor: View {
                 if draft.original != nil || draft.entry == nil {
                     Section("单件信息") {
                         TextField("购买金额（选填）", text: $draft.price).keyboardType(.decimalPad)
+                            .accessibilityIdentifier("itemPrice")
                         Picker("币种", selection: $draft.currency) {
                             ForEach(CurrencyCode.allCases, id: \.self) { Text($0.displayName).tag($0) }
                         }

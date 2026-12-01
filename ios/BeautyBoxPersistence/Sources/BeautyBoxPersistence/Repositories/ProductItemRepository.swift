@@ -85,8 +85,8 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
     public func listItems(productId: String, includeDeleted: Bool = false) throws -> [ProductItemRecord] {
         try database.read { db in
             let sql = includeDeleted
-                ? "SELECT * FROM product_items WHERE product_id = ? ORDER BY created_at ASC;"
-                : "SELECT * FROM product_items WHERE product_id = ? AND deleted_at IS NULL ORDER BY created_at ASC;"
+                ? "SELECT * FROM product_items WHERE product_id = ? ORDER BY created_at, rowid;"
+                : "SELECT * FROM product_items WHERE product_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid;"
             return try ProductItemRecord.fetchAll(db, sql: sql, arguments: [productId])
         }
     }

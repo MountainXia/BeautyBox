@@ -315,6 +315,7 @@ struct ProductDetail: View {
     @State private var picked: PhotosPickerItem?
     @State private var cover: UIImage?
     @State private var importing = false
+    @State private var addingItem = false
     @State private var failure: String?
 
     var body: some View {
@@ -344,6 +345,12 @@ struct ProductDetail: View {
                 Section("产品") {
                     Text(entry.name).font(.title3.bold())
                     LabeledContent("品类", value: entry.aggregate.category.name)
+                    let held = "\(entry.aggregate.activeItemCount) \(entry.aggregate.category.defaultUnit)"
+                    LabeledContent("当前持有", value: held)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("当前持有")
+                        .accessibilityValue(held)
+                        .accessibilityIdentifier("productHeldCount")
                     if let brand = entry.aggregate.brand { LabeledContent("品牌", value: brand.name) }
                     if let shade = entry.aggregate.product.shade {
                         LabeledContent("色号", value: shade)
@@ -360,7 +367,7 @@ struct ProductDetail: View {
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("状态")
                             .accessibilityValue(owned.item.lifecycleStatus.displayName)
-                            .accessibilityIdentifier("lifecycleStatus")
+                            .accessibilityIdentifier("lifecycleStatus-\(offset + 1)")
                         let expanded = expandedLifecycleItemID == owned.id
                         Button {
                             expandedLifecycleItemID = expanded ? nil : owned.id
@@ -379,9 +386,16 @@ struct ProductDetail: View {
                                 .accessibilityIdentifier("lifecycle-\(status.rawValue)")
                             }
                         }
-                        if let money = owned.item.purchasePrice { LabeledContent("购买金额", value: money.displayString) }
+                        if let money = owned.item.purchasePrice {
+                            LabeledContent("购买金额", value: money.displayString)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("购买金额")
+                                .accessibilityValue(money.displayString)
+                                .accessibilityIdentifier("itemPurchasePrice-\(offset + 1)")
+                        }
                         expiryRows(for: owned)
-                        Button("编辑产品与本件信息") { edit(entry, owned) }.accessibilityIdentifier("editItem")
+                        Button("编辑产品与本件信息") { edit(entry, owned) }
+                            .accessibilityIdentifier("editItem-\(offset + 1)")
                         if owned.item.lifecycleStatus != .unrecorded {
                             Menu("更多操作") {
                                 Button("重置为未记录状态", role: .destructive) {
@@ -394,6 +408,24 @@ struct ProductDetail: View {
             } else { ContentUnavailableView("无法找到产品", systemImage: "shippingbox") }
         }
         .navigationTitle("产品详情")
+        .toolbar {
+            if model.entries.contains(where: { $0.id == id }) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        addingItem = true
+                        Task {
+                            defer { addingItem = false }
+                            do { try await model.addItem(to: id) }
+                            catch { model.message = error.localizedDescription }
+                        }
+                    } label: {
+                        Label("新增一件", systemImage: "plus")
+                    }
+                    .disabled(addingItem)
+                    .accessibilityIdentifier("addOwnedItem")
+                }
+            }
+        }
         .photosPicker(isPresented: $showPhotoPicker, selection: $picked, matching: .images)
         .sheet(item: $route) { ProductEditor(model: model, draft: $0.draft) }
         .sheet(item: $lifecycleRoute) { ItemLifecycleEditor(model: model, change: $0) }

@@ -8,6 +8,36 @@ import Testing
 struct ProductItemRepositoryTests {
     private let d = { (iso: String) -> PureDate in try! PureDate(isoString: iso) }
 
+    @Test("同款快速新增独立实物，沿用默认币种且保留既有实物")
+    func addItemPreservesExistingItemAndOrder() throws {
+        let v1 = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [v1])
+        let products = GRDBProductRepository(database: db)
+        let items = GRDBProductItemRepository(database: db)
+        let today = d("2026-11-27")
+        let now = "2026-11-27T10:00:00Z"
+        let productID = "p-two-items"
+        let first = try ProductItem(
+            id: "z-first", productId: productID,
+            purchasePrice: try MoneyCalculator.parse(decimalString: "21.00", currencyCode: "CNY"),
+            lifecycleStatus: .inUse, openedDate: today
+        )
+        _ = try products.createProduct(
+            CreateProductInput(id: productID, categoryId: "cat-seed-l3_mk_lip_stick"),
+            firstItem: CreateProductItemInput(item: first), today: today, nowISO: now
+        )
+        let beforeAdding = try #require(try items.fetchItem(id: first.id))
+        let second = try ProductItem(id: "a-second", productId: productID)
+        let created = try items.createItem(
+            CreateProductItemInput(item: second, defaultCurrency: .jpy), today: today, nowISO: now
+        )
+        #expect(created.currencyCode == "JPY")
+        #expect(try created.toDomainItem() == second)
+        #expect(try items.fetchItem(id: first.id) == beforeAdding)
+        #expect(try items.listItems(productId: productID).map(\.id) == [first.id, second.id])
+        #expect(try products.fetchProduct(id: productID)?.activeItemCount == 2)
+    }
+
     @Test("多币种精确存取与分组聚合，原子批量建盒失败整体回滚，重开磁盘库完全保真")
     func multiCurrencyBatchRollbackAndReopenIntegrity() throws {
         let (dir, dbPath) = try TestSupport.makeTempSQLitePath(prefix: "items_persist")

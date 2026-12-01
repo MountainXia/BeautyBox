@@ -26,7 +26,7 @@ final class InventoryJourneyTests: XCTestCase {
         app.buttons["saveProduct"].tap()
 
         openProduct(original)
-        app.buttons["editItem"].tap()
+        app.buttons["editItem-1"].tap()
         let editShade = app.textFields["productShade"]
         editShade.tap()
         editShade.typeText(shade)
@@ -72,9 +72,9 @@ final class InventoryJourneyTests: XCTestCase {
         let daily = "Filter-Daily-" + suffix
         let monthly = "Filter-Monthly-" + suffix
         app.tabBars.buttons["妆匣"].tap()
-        createFilterProduct(lipstick, category: "L3_MK_LIP_STICK")
-        createFilterProduct(daily, category: "L2_LN_COSMETIC", cycle: "日抛")
-        createFilterProduct(monthly, category: "L2_LN_COSMETIC", cycle: "月抛")
+        createProduct(lipstick, category: "L3_MK_LIP_STICK")
+        createProduct(daily, category: "L2_LN_COSMETIC", cycle: "日抛")
+        createProduct(monthly, category: "L2_LN_COSMETIC", cycle: "月抛")
 
         let filter = app.buttons["inventoryCategoryFilter"]
         filter.tap()
@@ -113,7 +113,39 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertFalse(app.buttons["inventoryCycle-all"].exists)
     }
 
-    private func createFilterProduct(_ name: String, category: String, cycle: String? = nil) {
+    func testAddAndEditOneOfTwoItemsIndependently() {
+        let name = "Test-Two-Items-" + String(UUID().uuidString.prefix(8))
+        app.tabBars.buttons["妆匣"].tap()
+        createProduct(name, category: "L3_MK_LIP_STICK", price: "21")
+        openProduct(name)
+        changeLifecycle("in_use", label: "记录开封")
+        tapInventoryButton("addOwnedItem")
+        let twoItems = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND value == %@", "productHeldCount", "2 支")
+        ).firstMatch
+        XCTAssertTrue(twoItems.waitForExistence(timeout: 15))
+        assertLifecycle("未记录", item: 2)
+
+        let editSecond = app.buttons["editItem-2"]
+        for _ in 0..<4 where !editSecond.isHittable { app.swipeUp() }
+        tapInventoryButton("editItem-2")
+        typeItemPrice("37")
+        let save = app.buttons["saveProduct"]
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["妆匣"].tap()
+        openProduct(name)
+        XCTAssertTrue(twoItems.waitForExistence(timeout: 15))
+        assertLifecycle("使用中")
+        assertItemPrice("21.00", item: 1)
+        assertLifecycle("未记录", item: 2)
+        assertItemPrice("37.00", item: 2)
+    }
+
+    private func createProduct(_ name: String, category: String, cycle: String? = nil, price: String? = nil) {
         tapInventoryButton("newProduct")
         tapInventoryButton("chooseCategory")
         searchCategory(code: category)
@@ -130,10 +162,26 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText(name)
+        if let price { typeItemPrice(price) }
         let save = app.buttons["saveProduct"]
         save.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 15))
         XCTAssertTrue(inventoryProduct(name).waitForExistence(timeout: 10))
+    }
+
+    private func typeItemPrice(_ price: String) {
+        let field = app.textFields["itemPrice"]
+        for _ in 0..<3 where !field.isHittable { app.swipeUp() }
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        field.tap()
+        field.typeText(price)
+    }
+
+    private func assertItemPrice(_ price: String, item: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.descendants(matching: .any).matching(identifier: "itemPurchasePrice-\(item)").firstMatch
+        for _ in 0..<4 where !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 15), file: file, line: line)
+        XCTAssertTrue((row.value as? String)?.hasSuffix(price) == true, file: file, line: line)
     }
 
     private func searchCategory(code: String) {
@@ -215,9 +263,9 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(button.waitForNonExistence(timeout: 15))
     }
 
-    private func assertLifecycle(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
-        let status = app.descendants(matching: .any).matching(identifier: "lifecycleStatus").firstMatch
-        if !status.exists { app.swipeUp() }
+    private func assertLifecycle(_ expected: String, item: Int = 1, file: StaticString = #filePath, line: UInt = #line) {
+        let status = app.descendants(matching: .any).matching(identifier: "lifecycleStatus-\(item)").firstMatch
+        for _ in 0..<4 where !status.exists { app.swipeUp() }
         XCTAssertTrue(status.waitForExistence(timeout: 15), file: file, line: line)
         XCTAssertEqual(status.value as? String, expected, file: file, line: line)
     }

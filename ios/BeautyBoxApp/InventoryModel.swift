@@ -145,4 +145,17 @@ final class InventoryModel {
         do { try await reload() }
         catch { message = "产品已保存，刷新时出错。请重新打开妆匣。" }
     }
+
+    func addItem(to productID: String) async throws {
+        let db = services.database
+        let currency = spending?.primaryCurrency ?? .cny
+        _ = try await Task.detached {
+            let item = try ProductItem(id: UUID().uuidString.lowercased(), productId: productID)
+            return try GRDBProductItemRepository(database: db).createItem(
+                CreateProductItemInput(item: item, defaultCurrency: currency), today: InventoryModel.today()
+            )
+        }.value
+        do { try await reload() }
+        catch { message = "已新增一件，刷新时出错。请重新打开妆匣。" }
+    }
 }
