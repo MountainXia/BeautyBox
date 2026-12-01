@@ -40,6 +40,8 @@ Xcode 曾同时请求 x86_64 与 arm64，而 Swift Package 产物只有 arm64。
 
 2026-12-01 的产品生命周期检查点为 `acee805`。Linux 的 63 项回归和 Xcode 模拟器测试通过。测试执行开封、取消用完、确认用完、导入照片与重启后读回状态、色号和封面。恢复与重置已有 Core 与持久化规则覆盖，界面入口仍待单独设备验收。截图预览导出已从标准工作流移除，CI 只保留验收与失败诊断。[生命周期验收](https://github.com/MountainXia/BeautyBox/actions/runs/46559863244)
 
+2026-12-01 已用 Xcode 构建适用于 iPhone 真机的 arm64 Release 自签包。产物验证了设备平台、冻结 V1 SQL 资源以及 IPA 压缩完整性，附 SHA-256 校验文件。不需要项目方上传 Apple 签名凭据。由用户在 Windows/Linux 使用自己的 Apple 账户完成七天自签与设备授权，安装和离线操作尚待真机验收。[真机包构建](https://github.com/MountainXia/BeautyBox/actions/runs/46563481079) · [IPA 与校验文件](https://github.com/MountainXia/BeautyBox/actions/runs/46563481079/artifacts/15446612393)
+
 ### 网页到原生对应
 
 冻结 PRD/原型已定义下列体验，正式验收仍以 PRD 为准。集成提交的 Linux 回归验证了 Core 与数据库，原生列涉及的界面和设备能力均需 Mac/Xcode 实测。
