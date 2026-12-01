@@ -123,6 +123,7 @@ struct ProductDetail: View {
     let id: String
     @State private var route: EditorRoute?
     @State private var lifecycleRoute: ItemLifecycleChange?
+    @State private var expandedLifecycleItemID: String?
     @State private var showPhotoPicker = false
     @State private var picked: PhotosPickerItem?
     @State private var cover: UIImage?
@@ -173,13 +174,24 @@ struct ProductDetail: View {
                             .accessibilityLabel("状态")
                             .accessibilityValue(owned.item.lifecycleStatus.displayName)
                             .accessibilityIdentifier("lifecycleStatus")
-                        Menu("变更状态") {
+                        let expanded = expandedLifecycleItemID == owned.id
+                        Button {
+                            expandedLifecycleItemID = expanded ? nil : owned.id
+                        } label: {
+                            Label("变更状态", systemImage: expanded ? "chevron.up" : "chevron.down")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("lifecycleMenu")
+                        if expanded {
                             ForEach(LifecycleStatus.allCases.filter { owned.item.lifecycleStatus.allowsQuickChange(to: $0) }, id: \.self) { status in
-                                Button(status.actionName(from: owned.item.lifecycleStatus)) { beginLifecycle(owned.item, status) }
-                                    .accessibilityIdentifier("lifecycle-\(status.rawValue)")
+                                Button(status.actionName(from: owned.item.lifecycleStatus)) {
+                                    expandedLifecycleItemID = nil
+                                    beginLifecycle(owned.item, status)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("lifecycle-\(status.rawValue)")
                             }
                         }
-                        .accessibilityIdentifier("lifecycleMenu")
                         if let money = owned.item.purchasePrice { LabeledContent("购买金额", value: money.displayString) }
                         if let confirmed = owned.expiry.confirmedExpiryDate { LabeledContent("用户确认到期日", value: confirmed.isoString) }
                         if let computed = owned.expiry.computedExpiryDate { LabeledContent("系统推算到期日", value: computed.isoString) }

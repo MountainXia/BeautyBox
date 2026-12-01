@@ -39,9 +39,10 @@ final class InventoryJourneyTests: XCTestCase {
         assertLifecycle("使用中")
         changeLifecycle("finished", label: "标记为已用完")
         assertLifecycle("已用完")
-        app.buttons["pickCover"].tap()
-        selectPhotoFromPicker()
         let pickerButton = app.buttons["pickCover"]
+        if !pickerButton.isHittable { app.swipeDown() }
+        pickerButton.tap()
+        selectPhotoFromPicker()
         XCTAssertTrue(pickerButton.wait(for: \.isHittable, toEqual: true, timeout: 20), "选中图片后相册面板应关闭")
         assertCover()
         app.terminate()
@@ -55,11 +56,13 @@ final class InventoryJourneyTests: XCTestCase {
 
     private func changeLifecycle(_ state: String, label: String, cancel: Bool = false) {
         let menu = app.buttons["lifecycleMenu"]
+        if !menu.isHittable { app.swipeDown() }
         XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 15))
         menu.tap()
         let action = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier == %@ OR label == %@", "lifecycle-" + state, label)
         ).firstMatch
+        if !action.isHittable { app.swipeUp() }
         if !action.wait(for: \.isHittable, toEqual: true, timeout: 10) {
             let relevant = app.debugDescription.split(separator: "\n").filter {
                 $0.contains("状态") || $0.contains("开封") || $0.contains("用完") || $0.contains("Menu")
