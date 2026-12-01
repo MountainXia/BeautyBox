@@ -16,6 +16,12 @@ struct InventoryEntry: Identifiable, Sendable {
     var name: String { aggregate.product.name }
 }
 
+extension CategoryRecord {
+    func matchesCategoryQuery(_ query: String) -> Bool {
+        name.localizedStandardContains(query) || code.localizedStandardContains(query)
+    }
+}
+
 private struct InventorySnapshot: Sendable {
     var entries: [InventoryEntry]
     var categories: [CategoryRecord]
@@ -34,6 +40,34 @@ final class InventoryModel {
     private var generation = 0
 
     init(services: AppStorageServices) { self.services = services }
+
+    var selectableCategories: [CategoryRecord] {
+        categories.filter(\.allowDirectProduct).sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    func categoryPath(to id: String) -> [CategoryRecord] {
+        var path: [CategoryRecord] = []
+        var nextID: String? = id
+        while let nextIDValue = nextID,
+              let category = categories.first(where: { $0.id == nextIDValue }),
+              category.level < (path.last?.level ?? 4) {
+            path.append(category)
+            nextID = category.parentId
+        }
+        return path.reversed()
+    }
+
+    func entries(inCategory id: String?) -> [InventoryEntry] {
+        guard let id else { return entries }
+        var matched = Set([id])
+        // 分类仓储按层级返回，先纳入父节点再纳入它的子节点。
+        for category in categories {
+            if let parent = category.parentId, matched.contains(parent) {
+                matched.insert(category.id)
+            }
+        }
+        return entries.filter { matched.contains($0.aggregate.category.id) }
+    }
 
     nonisolated static func today() throws -> PureDate {
         var calendar = Calendar(identifier: .gregorian)
@@ -62,7 +96,7 @@ final class InventoryModel {
             }
             let currency = try DisplayCurrencyRepository(database: db).load()
             return try InventorySnapshot(entries: entries,
-                                         categories: GRDBCategoryRepository(database: db).fetchDirectSelectable(),
+                                         categories: GRDBCategoryRepository(database: db).fetchAllActive(),
                                          brands: GRDBBrandRepository(database: db).fetchAll(),
                                          spending: items.fetchSpendSummary(primaryCurrency: currency))
         }.value

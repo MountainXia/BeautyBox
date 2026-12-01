@@ -12,6 +12,9 @@ struct BeautyBoxTabs: View {
     @Bindable var model: InventoryModel
     @State private var add = false
     @State private var search = ""
+    @State private var showCategories = false
+    @State private var categoryID: String?
+    @State private var lensCycle: ReplacementCycle?
     @State private var showCurrencies = false
     @Environment(\.scenePhase) private var phase
 
@@ -46,13 +49,7 @@ struct BeautyBoxTabs: View {
                 .navigationDestination(for: String.self) { ProductDetail(model: model, id: $0) }
             }.tabItem { Label("首页", systemImage: "house") }
             NavigationStack {
-                List {
-                    if model.entries.isEmpty {
-                        ContentUnavailableView("妆匣里还没有产品", systemImage: "shippingbox", description: Text("轻点右上角加号，记录第一件产品。"))
-                    } else {
-                        rows(model.entries.filter { search.isEmpty || [$0.name, $0.aggregate.category.name, $0.aggregate.brand?.name ?? ""].contains { $0.localizedStandardContains(search) } })
-                    }
-                }
+                inventoryList
                 .searchable(text: $search, prompt: "搜索产品、品牌或品类")
                 .navigationTitle("妆匣")
                 .toolbar { Button { add = true } label: { Label("新增产品", systemImage: "plus") }.accessibilityIdentifier("newProduct") }
@@ -72,6 +69,12 @@ struct BeautyBoxTabs: View {
         }
         .tint(DesignTokens.rose)
         .sheet(isPresented: $add) { ProductEditor(model: model, draft: ProductDraft(currency: model.spending?.primaryCurrency ?? .cny)) }
+        .sheet(isPresented: $showCategories) {
+            InventoryCategoryPicker(model: model, selectedID: categoryID) { id in
+                if categoryID != id { lensCycle = nil }
+                categoryID = id
+            }
+        }
         .sheet(isPresented: $showCurrencies) {
             NavigationStack {
                 List {
@@ -95,6 +98,69 @@ struct BeautyBoxTabs: View {
         }
     }
 
+    private var inventoryList: some View {
+        let path = categoryID.map { model.categoryPath(to: $0) } ?? []
+        let scoped = model.entries(inCategory: categoryID)
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = scoped.filter { entry in
+            (lensCycle == nil || lensCycle == entry.aggregate.product.lensProfile?.replacementCycle) &&
+                (term.isEmpty || [entry.name, entry.aggregate.category.name, entry.aggregate.brand?.name ?? ""]
+                    .contains { $0.localizedStandardContains(term) })
+        }
+        let cycles = Set(scoped.compactMap { $0.aggregate.product.lensProfile?.replacementCycle })
+        return List {
+            Section {
+                Button { showCategories = true } label: {
+                    Label(path.isEmpty ? "全部分类" : path.map(\.name).joined(separator: " › "), systemImage: "line.3.horizontal.decrease")
+                }
+                .accessibilityIdentifier("inventoryCategoryFilter")
+                if path.first?.code == "L1_LENS", !cycles.isEmpty || lensCycle != nil {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            cycleChip(nil)
+                            ForEach(ReplacementCycle.allCases.filter { cycles.contains($0) || $0 == lensCycle }, id: \.self) {
+                                cycleChip($0)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+            if model.entries.isEmpty {
+                ContentUnavailableView("妆匣里还没有产品", systemImage: "shippingbox", description: Text("轻点右上角加号，记录第一件产品。"))
+            } else if matches.isEmpty {
+                ContentUnavailableView {
+                    Label("没有符合条件的产品", systemImage: "magnifyingglass")
+                } actions: {
+                    Button("清除筛选条件") {
+                        search = ""
+                        categoryID = nil
+                        lensCycle = nil
+                    }
+                    .buttonStyle(.borderless)
+                }
+            } else {
+                rows(matches)
+            }
+        }
+    }
+
+    private func cycleChip(_ cycle: ReplacementCycle?) -> some View {
+        let selected = lensCycle == cycle
+        return Button {
+            lensCycle = cycle
+        } label: {
+            Text(cycle?.displayName ?? "全部周期")
+                .font(.subheadline)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(selected ? DesignTokens.rose.opacity(0.18) : Color.secondary.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("inventoryCycle-" + (cycle?.rawValue ?? "all"))
+    }
+
     private func rows(_ entries: [InventoryEntry]) -> some View {
         ForEach(entries) { entry in
             NavigationLink(value: entry.id) {
@@ -110,6 +176,82 @@ struct BeautyBoxTabs: View {
     private func placeholder(_ name: String, icon: String, description: String) -> some View {
         NavigationStack { ContentUnavailableView(description, systemImage: icon).navigationTitle(name) }
             .tabItem { Label(name, systemImage: icon) }
+    }
+}
+
+private struct InventoryCategoryPicker: View {
+    let model: InventoryModel
+    let selectedID: String?
+    let select: (String?) -> Void
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            List {
+                if term.isEmpty {
+                    choice(nil)
+                    ForEach(children(of: nil), id: \.id) { category in
+                        categoryRow(category)
+                    }
+                } else {
+                    let matches = model.categories.filter { $0.matchesCategoryQuery(term) }
+                    if matches.isEmpty {
+                        ContentUnavailableView.search(text: term)
+                    }
+                    ForEach(matches, id: \.id) { category in
+                        choice(category, title: model.categoryPath(to: category.id).map(\.name).joined(separator: " › "))
+                    }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索分类名称")
+            .navigationTitle("筛选分类")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .navigationDestination(for: String.self) { id in
+                if let category = model.categories.first(where: { $0.id == id }) {
+                    List {
+                        choice(category, title: "全部 · " + category.name)
+                        ForEach(children(of: id), id: \.id) { child in
+                            categoryRow(child)
+                        }
+                    }
+                    .navigationTitle(category.name)
+                }
+            }
+        }
+    }
+
+    private func children(of id: String?) -> [CategoryRecord] {
+        model.categories.filter { $0.parentId == id }
+    }
+
+    @ViewBuilder
+    private func categoryRow(_ category: CategoryRecord) -> some View {
+        if children(of: category.id).isEmpty {
+            choice(category)
+        } else {
+            NavigationLink(category.name, value: category.id)
+                .accessibilityIdentifier("browseCategory-" + category.code)
+        }
+    }
+
+    private func choice(_ category: CategoryRecord?, title: String? = nil) -> some View {
+        Button {
+            select(category?.id)
+            dismiss()
+        } label: {
+            HStack {
+                Text(title ?? category?.name ?? "全部分类")
+                Spacer()
+                if selectedID == category?.id {
+                    Image(systemName: "checkmark").accessibilityHidden(true)
+                }
+            }
+        }
+        .accessibilityAddTraits(selectedID == category?.id ? .isSelected : [])
+        .accessibilityIdentifier("filterCategory-" + (category?.code ?? "all"))
     }
 }
 

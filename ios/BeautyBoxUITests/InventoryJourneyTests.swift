@@ -58,6 +58,92 @@ final class InventoryJourneyTests: XCTestCase {
         assertConfirmedExpiry(confirmedDate)
     }
 
+    func testFilterInventoryByCategoryAndLensCycle() {
+        let suffix = String(UUID().uuidString.prefix(8))
+        let lipstick = "Filter-Lipstick-" + suffix
+        let daily = "Filter-Daily-" + suffix
+        let monthly = "Filter-Monthly-" + suffix
+        app.tabBars.buttons["妆匣"].tap()
+        createFilterProduct(lipstick, category: "L3_MK_LIP_STICK")
+        createFilterProduct(daily, category: "L2_LN_COSMETIC", cycle: "日抛")
+        createFilterProduct(monthly, category: "L2_LN_COSMETIC", cycle: "月抛")
+
+        let filter = app.buttons["inventoryCategoryFilter"]
+        filter.tap()
+        tapInventoryButton("browseCategory-L1_MAKEUP")
+        tapInventoryButton("browseCategory-L2_MK_LIP")
+        tapInventoryButton("filterCategory-L2_MK_LIP")
+        XCTAssertTrue(inventoryProduct(lipstick).waitForExistence(timeout: 10))
+        XCTAssertFalse(inventoryProduct(daily).exists)
+        XCTAssertFalse(app.buttons["inventoryCycle-all"].exists)
+
+        filter.tap()
+        searchCategory(code: "L3_MK_LIP_STICK")
+        tapInventoryButton("filterCategory-L3_MK_LIP_STICK")
+        XCTAssertTrue(inventoryProduct(lipstick).waitForExistence(timeout: 10))
+        XCTAssertTrue(filter.label.contains("口红/唇膏"))
+
+        filter.tap()
+        searchCategory(code: "L1_LENS")
+        tapInventoryButton("filterCategory-L1_LENS")
+        XCTAssertTrue(inventoryProduct(daily).waitForExistence(timeout: 10))
+        XCTAssertTrue(inventoryProduct(monthly).exists)
+        XCTAssertFalse(inventoryProduct(lipstick).exists)
+        tapInventoryButton("inventoryCycle-daily")
+        XCTAssertTrue(inventoryProduct(daily).exists)
+        XCTAssertFalse(inventoryProduct(monthly).waitForExistence(timeout: 2))
+        tapInventoryButton("inventoryCycle-monthly")
+        XCTAssertTrue(inventoryProduct(monthly).waitForExistence(timeout: 10))
+        XCTAssertFalse(inventoryProduct(daily).exists)
+
+        filter.tap()
+        tapInventoryButton("filterCategory-all")
+        XCTAssertTrue(inventoryProduct(daily).waitForExistence(timeout: 10))
+        XCTAssertTrue(inventoryProduct(monthly).exists)
+        XCTAssertTrue(inventoryProduct(lipstick).exists)
+        XCTAssertFalse(app.buttons["inventoryCycle-all"].exists)
+    }
+
+    private func createFilterProduct(_ name: String, category: String, cycle: String? = nil) {
+        tapInventoryButton("newProduct")
+        tapInventoryButton("chooseCategory")
+        searchCategory(code: category)
+        tapInventoryButton("category-" + category)
+        if let cycle {
+            let picker = app.descendants(matching: .any).matching(identifier: "productReplacementCycle").firstMatch
+            XCTAssertTrue(picker.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            picker.tap()
+            let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", cycle)).firstMatch
+            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            option.tap()
+        }
+        let field = app.textFields["productName"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText(name)
+        let save = app.buttons["saveProduct"]
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(inventoryProduct(name).waitForExistence(timeout: 10))
+    }
+
+    private func searchCategory(code: String) {
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText(code)
+    }
+
+    private func tapInventoryButton(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[id]
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 10), id, file: file, line: line)
+        button.tap()
+    }
+
+    private func inventoryProduct(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
     private func confirmExpiry(_ date: String) {
         let action = app.buttons["expiryConfirm"]
         for _ in 0..<3 where !action.isHittable { app.swipeUp() }

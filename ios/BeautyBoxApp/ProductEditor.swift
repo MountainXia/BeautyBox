@@ -124,7 +124,7 @@ struct ProductEditor: View {
             Form {
                 Section("产品") {
                     NavigationLink {
-                        CategorySelector(categories: model.categories, selection: $draft.categoryID)
+                        CategorySelector(categories: model.selectableCategories, selection: $draft.categoryID)
                     } label: {
                         LabeledContent("品类", value: model.categories.first { $0.id == draft.categoryID }?.name ?? "请选择")
                     }.accessibilityIdentifier("chooseCategory")
@@ -143,6 +143,8 @@ struct ProductEditor: View {
                             Text("未记录").tag(nil as ReplacementCycle?)
                             ForEach(ReplacementCycle.allCases, id: \.self) { Text($0.displayName).tag(Optional($0)) }
                         }
+                        .pickerStyle(.navigationLink)
+                        .accessibilityIdentifier("productReplacementCycle")
                     }
                 }
                 if draft.original != nil || draft.entry == nil {
@@ -215,7 +217,8 @@ private struct CategorySelector: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List(categories.filter { query.isEmpty || $0.name.localizedStandardContains(query) }, id: \.id) { category in
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        List(categories.filter { term.isEmpty || $0.matchesCategoryQuery(term) }, id: \.id) { category in
             Button {
                 selection = category.id
                 dismiss()
@@ -226,7 +229,9 @@ private struct CategorySelector: View {
                     if selection == category.id { Image(systemName: "checkmark") }
                 }
             }.accessibilityIdentifier("category-" + category.code)
-        }.searchable(text: $query, prompt: "搜索品类").navigationTitle("选择品类")
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索品类")
+        .navigationTitle("选择品类")
     }
 }
 
