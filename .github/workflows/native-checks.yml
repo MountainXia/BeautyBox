@@ -149,17 +149,28 @@ jobs:
       - name: Verify and package the app for personal signing
         run: |
           app="$RUNNER_TEMP/bb-device-build/Build/Products/Release-iphoneos/BeautyBox.app"
+          fail() { echo "::error::$1"; exit 1; }
+          [[ -f "$app/Info.plist" ]] || fail "Missing device app Info.plist"
           exec_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
-          xcrun lipo -verify_arch arm64 "$app/$exec_name"
-          xcrun vtool -show-build "$app/$exec_name" | awk '$1 == "platform" && $2 == "IOS" {found=1} END {exit !found}'
-          cmp database/migrations/0001_schema_v1.sql "$app/migrations/0001_schema_v1.sql"
-          cmp database/seeds/0001_categories_v1.sql "$app/seeds/0001_categories_v1.sql"
+          binary="$app/$exec_name"
+          [[ -f "$binary" ]] || fail "Missing CFBundleExecutable $exec_name"
+          archs=$(xcrun lipo -archs "$binary") || fail "Could not inspect device executable"
+          [[ "$archs" == "arm64" ]] || fail "Expected only arm64, found $archs"
+          platform=$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist") || fail "Missing DTPlatformName"
+          [[ "$platform" == "iphoneos" ]] || fail "Expected iphoneos, found $platform"
+          mach=$(xcrun vtool -show-build "$binary") || fail "Could not inspect executable build platform"
+          if ! awk 'tolower($1) == "platform" && (tolower($2) == "ios" || $2 == "2") {found=1} END {exit !found}' <<< "$mach"; then
+            echo "$mach"
+            fail "Mach-O build platform is not iOS device"
+          fi
+          cmp database/migrations/0001_schema_v1.sql "$app/migrations/0001_schema_v1.sql" || fail "Missing or changed bundled V1 schema"
+          cmp database/seeds/0001_categories_v1.sql "$app/seeds/0001_categories_v1.sql" || fail "Missing or changed bundled V1 seeds"
           output="$RUNNER_TEMP/bb-device-package"
           mkdir -p "$output/Payload"
           ditto "$app" "$output/Payload/BeautyBox.app"
           cd "$output"
-          ditto -c -k --keepParent Payload BeautyBox-unsigned.ipa
-          unzip -tq BeautyBox-unsigned.ipa
+          ditto -c -k --keepParent Payload BeautyBox-unsigned.ipa || fail "Unable to package the device app"
+          unzip -tq BeautyBox-unsigned.ipa || fail "IPA failed the archive integrity check"
           shasum -a 256 BeautyBox-unsigned.ipa | tee SHA256SUMS.txt
           {
             echo "### Unsigned personal test package"
