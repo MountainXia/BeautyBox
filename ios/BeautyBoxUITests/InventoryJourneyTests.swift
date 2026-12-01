@@ -66,7 +66,7 @@ final class InventoryJourneyTests: XCTestCase {
         assertConfirmedExpiry(confirmedDate)
     }
 
-    func testFilterInventoryByCategoryAndLensCycle() {
+    func testFilterInventoryAndManageIndependentLensBoxes() {
         let suffix = String(UUID().uuidString.prefix(8))
         let lipstick = "Filter-Lipstick-" + suffix
         let daily = "Filter-Daily-" + suffix
@@ -111,6 +111,53 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(inventoryProduct(monthly).exists)
         XCTAssertTrue(inventoryProduct(lipstick).exists)
         XCTAssertFalse(app.buttons["inventoryCycle-all"].exists)
+
+        openProduct(daily)
+        editLensBox(1, eye: "左眼", power: "-2.50", batch: "L001")
+        tapInventoryButton("addOwnedItem")
+        editLensBox(2, eye: "右眼", power: "-3.25", batch: "R002")
+
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["妆匣"].tap()
+        openProduct(daily)
+        assertLensValue("lensPair-left", "-2.50")
+        assertLensValue("lensPair-right", "-3.25")
+        assertLensValue("lensBoxProfile-1", "左眼 · -2.50")
+        assertLensValue("lensBoxBatch-1", "L001")
+        assertLensValue("lensBoxProfile-2", "右眼 · -3.25")
+        assertLensValue("lensBoxBatch-2", "R002")
+    }
+
+    private func editLensBox(_ box: Int, eye: String, power: String, batch: String) {
+        let editID = "editLensBox-\(box)"
+        let edit = app.buttons[editID]
+        for _ in 0..<4 where !edit.isHittable { app.swipeUp() }
+        tapInventoryButton(editID)
+        let eyeSide = app.descendants(matching: .any).matching(identifier: "lensBoxEyeSide").firstMatch
+        XCTAssertTrue(eyeSide.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        eyeSide.tap()
+        let choice = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", eye)).firstMatch
+        XCTAssertTrue(choice.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        choice.tap()
+        let powerField = app.textFields["lensBoxPower"]
+        XCTAssertTrue(powerField.waitForExistence(timeout: 10))
+        powerField.tap()
+        powerField.typeText(power)
+        let batchField = app.textFields["lensBoxBatch"]
+        batchField.tap()
+        batchField.typeText(batch)
+        let save = app.buttons["saveLensBox"]
+        XCTAssertTrue(save.isHittable)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+    }
+
+    private func assertLensValue(_ id: String, _ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        for _ in 0..<4 where !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 15), file: file, line: line)
+        XCTAssertEqual(row.value as? String, expected, file: file, line: line)
     }
 
     func testAddAndEditOneOfTwoItemsIndependently() {

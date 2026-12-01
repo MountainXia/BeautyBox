@@ -40,6 +40,7 @@ public protocol ProductItemRepository: Sendable {
     func updateItem(_ item: ProductItem, acquireChannel: String?, today: PureDate, nowISO: String) throws -> ProductItemRecord
     func transitionLifecycle(itemId: String, request: LifecycleTransitionRequest, nowISO: String) throws -> PersistedLifecycleTransition
     func confirmExpiry(itemId: String, choice: ExpiryConfirmationChoice, today: PureDate, nowISO: String) throws -> ProductItemRecord
+    func updateLensBox(itemId: String, eyeSide: LensEyeSide, power: String?, batchCode: String?, nowISO: String) throws
     func deleteItemIfUnreferenced(id: String) throws
     func fetchSpendSummary(primaryCurrency: CurrencyCode) throws -> MoneySummary
 }
@@ -263,6 +264,35 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
             record.updatedAt = nowISO
             try record.update(db)
             return record
+        }
+    }
+
+    public func updateLensBox(
+        itemId: String,
+        eyeSide: LensEyeSide,
+        power: String?,
+        batchCode: String?,
+        nowISO: String = BeautyBoxMigrator.utcNowISO8601()
+    ) throws {
+        let normalizedPower = try LensConstraintValidator.normalizeSingleBoxPower(power)
+        let batch = batchCode?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try database.write { db in
+            guard var record = try ProductItemRecord.fetchOne(db, key: itemId) else {
+                throw PersistenceError.recordNotFound(entity: "product_items", id: itemId)
+            }
+            guard record.deletedAt == nil else {
+                throw PersistenceError.alreadyInTrash(entity: "product_items", id: itemId)
+            }
+            let aggregate = try requireProductAggregate(in: db, productId: record.productId)
+            guard aggregate.product.category.isLensCategory else {
+                throw PersistenceError.itemDoesNotBelongToLensCategory
+            }
+
+            record.lensEyeSide = eyeSide.rawValue
+            record.lensPower = normalizedPower
+            record.batchCode = batch?.isEmpty == false ? batch : nil
+            record.updatedAt = nowISO
+            try record.update(db)
         }
     }
 

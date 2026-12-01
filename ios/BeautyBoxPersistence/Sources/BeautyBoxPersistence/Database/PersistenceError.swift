@@ -22,6 +22,7 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
     case cannotLinkTrashedItem(itemId: String)
     case invalidTimestampFormat(String)
     case computedExpiryChanged
+    case itemDoesNotBelongToLensCategory
 
     public var errorDescription: String? {
         switch self {
@@ -65,6 +66,8 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
             return "时间戳格式无效（需 ISO-8601）：\(raw)"
         case .computedExpiryChanged:
             return "系统推算到期日已变更，请关闭后重新打开确认页面。"
+        case .itemDoesNotBelongToLensCategory:
+            return "当前产品分类不支持记录美瞳单盒信息。"
         }
     }
 }

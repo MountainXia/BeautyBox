@@ -310,6 +310,7 @@ struct ProductDetail: View {
     @State private var route: EditorRoute?
     @State private var lifecycleRoute: ItemLifecycleChange?
     @State private var expiryRoute: OwnedItem?
+    @State private var lensBoxRoute: OwnedItem?
     @State private var expandedLifecycleItemID: String?
     @State private var showPhotoPicker = false
     @State private var picked: PhotosPickerItem?
@@ -361,8 +362,12 @@ struct ProductDetail: View {
                     }
                     if entry.items.isEmpty { Button("编辑主档") { edit(entry, nil) } }
                 }
+                let isLens = entry.aggregate.product.category.isLensCategory
+                if isLens {
+                    LensPairingSection(boxes: entry.items.map(\.item))
+                }
                 ForEach(Array(entry.items.enumerated()), id: \.element.id) { offset, owned in
-                    Section("第 \(offset + 1) 件") {
+                    Section("第 \(offset + 1) \(isLens ? "盒" : "件")") {
                         LabeledContent("状态", value: owned.item.lifecycleStatus.displayName)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("状态")
@@ -392,6 +397,9 @@ struct ProductDetail: View {
                                 .accessibilityLabel("购买金额")
                                 .accessibilityValue(money.displayString)
                                 .accessibilityIdentifier("itemPurchasePrice-\(offset + 1)")
+                        }
+                        if isLens {
+                            lensBoxRows(for: owned, number: offset + 1)
                         }
                         expiryRows(for: owned)
                         Button("编辑产品与本件信息") { edit(entry, owned) }
@@ -430,6 +438,7 @@ struct ProductDetail: View {
         .sheet(item: $route) { ProductEditor(model: model, draft: $0.draft) }
         .sheet(item: $lifecycleRoute) { ItemLifecycleEditor(model: model, change: $0) }
         .sheet(item: $expiryRoute) { ItemExpiryConfirmationEditor(model: model, owned: $0) }
+        .sheet(item: $lensBoxRoute) { LensBoxEditor(model: model, item: $0.item) }
         .task(id: id) { await loadCover() }
         .onChange(of: picked) { _, photo in
             guard let photo else { return }
@@ -444,6 +453,27 @@ struct ProductDetail: View {
                 } catch { failure = error.localizedDescription }
             }
         }
+    }
+
+    @ViewBuilder
+    private func lensBoxRows(for owned: OwnedItem, number: Int) -> some View {
+        let eye = (owned.item.lensEyeSide ?? .unspecified).displayName
+        let profile = "\(eye) · \(owned.item.lensPower ?? "度数未记录")"
+        LabeledContent("眼别与度数", value: profile)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("眼别与度数")
+            .accessibilityValue(profile)
+            .accessibilityIdentifier("lensBoxProfile-\(number)")
+        if let batchCode = owned.item.batchCode {
+            LabeledContent("批号", value: batchCode)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("批号")
+                .accessibilityValue(batchCode)
+                .accessibilityIdentifier("lensBoxBatch-\(number)")
+        }
+        Button("编辑本盒美瞳信息") { lensBoxRoute = owned }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("editLensBox-\(number)")
     }
 
     @ViewBuilder
@@ -483,6 +513,106 @@ struct ProductDetail: View {
         do {
             lifecycleRoute = try ItemLifecycleChange(item: item, target: target, today: InventoryModel.today())
         } catch { model.message = error.localizedDescription }
+    }
+}
+
+private struct LensPairingSection: View {
+    let boxes: [ProductItem]
+
+    var body: some View {
+        let pairing = LensConstraintValidator.summarizePairing(boxes: boxes)
+        if !pairing.leftBoxes.isEmpty || !pairing.rightBoxes.isEmpty {
+            Section("左右眼配对") {
+                HStack(alignment: .top, spacing: 16) {
+                    eyeColumn(.left, boxes: pairing.leftBoxes)
+                    eyeColumn(.right, boxes: pairing.rightBoxes)
+                }
+                .accessibilityElement(children: .contain)
+            }
+        }
+    }
+
+    private func eyeColumn(_ side: LensEyeSide, boxes: [ProductItem]) -> some View {
+        let powers = boxes.map { $0.lensPower ?? "度数未记录" }
+        let value = powers.isEmpty ? "无可用单盒" : powers.joined(separator: "、")
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(side.displayName).font(.subheadline.weight(.semibold))
+            Text(value).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(side.displayName)
+        .accessibilityValue(value)
+        .accessibilityIdentifier("lensPair-\(side.rawValue)")
+    }
+}
+
+private struct LensBoxEditor: View {
+    let model: InventoryModel
+    let item: ProductItem
+    @State private var side: LensEyeSide
+    @State private var power: String
+    @State private var batchCode: String
+    @State private var saving = false
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(model: InventoryModel, item: ProductItem) {
+        self.model = model
+        self.item = item
+        _side = State(initialValue: item.lensEyeSide ?? .unspecified)
+        _power = State(initialValue: item.lensPower ?? "")
+        _batchCode = State(initialValue: item.batchCode ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("眼别", selection: $side) {
+                    ForEach(LensEyeSide.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                }
+                .pickerStyle(.navigationLink)
+                .accessibilityIdentifier("lensBoxEyeSide")
+                TextField("度数（选填，如 -2.50）", text: $power)
+                    .keyboardType(.numbersAndPunctuation)
+                    .accessibilityIdentifier("lensBoxPower")
+                TextField("批号（选填）", text: $batchCode)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("lensBoxBatch")
+                if let failure {
+                    Text(failure).foregroundStyle(.red)
+                        .accessibilityIdentifier("lensBoxError")
+                }
+            }
+            .disabled(saving)
+            .navigationTitle("编辑本盒美瞳信息")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }
+                        .disabled(saving)
+                        .accessibilityIdentifier("saveLensBox")
+                }
+            }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private func save() {
+        saving = true
+        failure = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await model.updateLensBox(itemID: item.id, eyeSide: side, power: power, batchCode: batchCode)
+                dismiss()
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
     }
 }
 

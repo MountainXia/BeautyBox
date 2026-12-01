@@ -8,6 +8,56 @@ import Testing
 struct ProductItemRepositoryTests {
     private let d = { (iso: String) -> PureDate in try! PureDate(isoString: iso) }
 
+    @Test("单盒美瞳独立编辑并保护非美瞳和废弃记录")
+    func lensBoxEditingPreservesOtherFields() throws {
+        let (dir, dbPath) = try TestSupport.makeTempSQLitePath(prefix: "lens_box_edit")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = try BeautyBoxDatabase.openV1(atPath: dbPath, databaseDirectory: TestSupport.databaseDirectoryURL)
+        let products = GRDBProductRepository(database: db)
+        let items = GRDBProductItemRepository(database: db)
+        let today = d("2026-11-27")
+        let lens = try products.createProduct(CreateProductInput(
+            id: "edit-lens", categoryId: "cat-seed-l2_ln_cosmetic",
+            lensProfile: ProductLensProfile(replacementCycle: .daily)
+        ))
+        let left = try ProductItem(id: "edit-left", productId: lens.product.id, lifecycleStatus: .unopened,
+                                   packagingExpDate: d("2028-05-01"), lensEyeSide: .left, lensPower: "-2.50")
+        let right = try ProductItem(id: "edit-right", productId: lens.product.id,
+                                    purchasePrice: MoneyCalculator.parse(decimalString: "98.50", currencyCode: "CNY"),
+                                    lifecycleStatus: .inUse, packagingExpDate: d("2028-06-01"), openedDate: today)
+        let original = try items.createItemsBatch([CreateProductItemInput(item: left), CreateProductItemInput(item: right)], today: today)
+        #expect(throws: DomainError.invalidLensPowerFormat("-2.50/-3.25")) {
+            try items.updateLensBox(itemId: right.id, eyeSide: .right, power: "-2.50/-3.25", batchCode: "R002")
+        }
+        #expect(try items.fetchItem(id: right.id) == original[1])
+        let savedAt = "2026-11-27T10:04:00Z"
+        try items.updateLensBox(itemId: right.id, eyeSide: .right, power: " -3.25 ", batchCode: " R002 ", nowISO: savedAt)
+
+        let reopened = try BeautyBoxDatabase.openV1(atPath: dbPath, databaseDirectory: TestSupport.databaseDirectoryURL)
+        let stored = try GRDBProductItemRepository(database: reopened).listItems(productId: lens.product.id)
+        #expect(stored[0] == original[0])
+        var expected = original[1]
+        expected.lensEyeSide = "right"
+        expected.lensPower = "-3.25"
+        expected.batchCode = "R002"
+        expected.updatedAt = savedAt
+        #expect(stored[1] == expected)
+        let summary = LensConstraintValidator.summarizePairing(boxes: try stored.map { try $0.toDomainItem() })
+        #expect(summary.leftBoxes.map(\.id) == [left.id])
+        #expect(summary.rightBoxes.map(\.id) == [right.id])
+
+        _ = try GRDBTrashRepository(database: db).softDeleteProductItem(id: right.id)
+        #expect(throws: PersistenceError.alreadyInTrash(entity: "product_items", id: right.id)) {
+            try items.updateLensBox(itemId: right.id, eyeSide: .both, power: nil, batchCode: nil)
+        }
+        let other = try products.createProduct(CreateProductInput(id: "non-lens", categoryId: "cat-seed-l3_mk_lip_stick"))
+        let item = try ProductItem(id: "non-lens-item", productId: other.product.id)
+        _ = try items.createItem(CreateProductItemInput(item: item), today: today)
+        #expect(throws: PersistenceError.itemDoesNotBelongToLensCategory) {
+            try items.updateLensBox(itemId: item.id, eyeSide: .left, power: "-2.50", batchCode: nil)
+        }
+    }
+
     @Test("同款快速新增独立实物，沿用默认币种且保留既有实物")
     func addItemPreservesExistingItemAndOrder() throws {
         let v1 = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)

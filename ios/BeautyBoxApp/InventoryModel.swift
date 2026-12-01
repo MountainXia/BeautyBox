@@ -158,4 +158,15 @@ final class InventoryModel {
         do { try await reload() }
         catch { message = "已新增一件，刷新时出错。请重新打开妆匣。" }
     }
+
+    func updateLensBox(itemID: String, eyeSide: LensEyeSide, power: String, batchCode: String) async throws {
+        let db = services.database
+        try await Task.detached {
+            try GRDBProductItemRepository(database: db).updateLensBox(
+                itemId: itemID, eyeSide: eyeSide, power: power, batchCode: batchCode
+            )
+        }.value
+        do { try await reload() }
+        catch { message = "美瞳单盒信息已保存，刷新时出错。请重新打开妆匣。" }
+    }
 }
