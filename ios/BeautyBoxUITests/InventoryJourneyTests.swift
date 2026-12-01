@@ -34,7 +34,7 @@ final class InventoryJourneyTests: XCTestCase {
         saveEdit.tap()
         XCTAssertTrue(saveEdit.waitForNonExistence(timeout: 15), "编辑表单应在数据库保存完成后关闭")
         assertShade(shade)
-        changeLifecycle("in_use", label: "记录开封")
+        changeLifecycle("in_use", label: "记录开封", paoMonths: "12")
         assertLifecycle("使用中")
         changeLifecycle("finished", label: "标记为已用完", cancel: true)
         assertLifecycle("使用中")
@@ -42,6 +42,10 @@ final class InventoryJourneyTests: XCTestCase {
         assertLifecycle("已用完")
         confirmExpiry(confirmedDate)
         assertConfirmedExpiry(confirmedDate)
+        openExpiryConfirmation()
+        XCTAssertTrue(app.buttons["adoptExpiry"].waitForExistence(timeout: 10))
+        capturePreview("expiry-confirmation")
+        tapInventoryButton("cancelExpiryConfirmation")
         let pickerButton = app.buttons["pickCover"]
         for _ in 0..<3 where !pickerButton.isHittable { app.swipeDown() }
         pickerButton.tap()
@@ -51,6 +55,10 @@ final class InventoryJourneyTests: XCTestCase {
         app.terminate()
         app.launch()
         app.tabBars.buttons["妆匣"].tap()
+        let rowWithCover = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND value == %@", original, "有封面")
+        ).firstMatch
+        XCTAssertTrue(rowWithCover.waitForExistence(timeout: 15), "妆匣应读回本地封面缩略图")
         openProduct(original)
         assertShade(shade)
         assertCover()
@@ -92,6 +100,7 @@ final class InventoryJourneyTests: XCTestCase {
         tapInventoryButton("inventoryCycle-daily")
         XCTAssertTrue(inventoryProduct(daily).exists)
         XCTAssertFalse(inventoryProduct(monthly).waitForExistence(timeout: 2))
+        capturePreview("inventory-filter")
         tapInventoryButton("inventoryCycle-monthly")
         XCTAssertTrue(inventoryProduct(monthly).waitForExistence(timeout: 10))
         XCTAssertFalse(inventoryProduct(daily).exists)
@@ -145,17 +154,29 @@ final class InventoryJourneyTests: XCTestCase {
     }
 
     private func confirmExpiry(_ date: String) {
+        openExpiryConfirmation()
+        let field = app.textFields["expiryManualDate"]
+        field.tap()
+        field.typeText(date)
+        let save = app.buttons["saveExpiryConfirmation"]
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+    }
+
+    private func openExpiryConfirmation() {
         let action = app.buttons["expiryConfirm"]
         for _ in 0..<3 where !action.isHittable { app.swipeUp() }
         XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 10))
         action.tap()
         let field = app.textFields["expiryManualDate"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        field.typeText(date)
-        let save = app.buttons["saveExpiryConfirmation"]
-        save.tap()
-        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+    }
+
+    private func capturePreview(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "BeautyBoxPreview-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func assertConfirmedExpiry(_ date: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -165,7 +186,7 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertEqual(row.value as? String, date, file: file, line: line)
     }
 
-    private func changeLifecycle(_ state: String, label: String, cancel: Bool = false) {
+    private func changeLifecycle(_ state: String, label: String, cancel: Bool = false, paoMonths: String? = nil) {
         let menu = app.buttons["lifecycleMenu"]
         if !menu.isHittable { app.swipeDown() }
         XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 15))
@@ -182,6 +203,12 @@ final class InventoryJourneyTests: XCTestCase {
             return
         }
         action.tap()
+        if let paoMonths {
+            let pao = app.textFields["lifecyclePAO"]
+            XCTAssertTrue(pao.waitForExistence(timeout: 10))
+            pao.tap()
+            pao.typeText(paoMonths)
+        }
         let button = app.buttons[cancel ? "cancelLifecycle" : "confirmLifecycle"]
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         button.tap()

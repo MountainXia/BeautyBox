@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import ImageIO
 import BeautyBoxCore
 import BeautyBoxPersistence
 
@@ -163,7 +164,37 @@ struct BeautyBoxTabs: View {
 
     private func rows(_ entries: [InventoryEntry]) -> some View {
         ForEach(entries) { entry in
-            NavigationLink(value: entry.id) {
+            InventoryProductRow(entry: entry, media: model.services.media, coverRevision: model.coverRevisions[entry.id])
+        }
+    }
+
+    private func placeholder(_ name: String, icon: String, description: String) -> some View {
+        NavigationStack { ContentUnavailableView(description, systemImage: icon).navigationTitle(name) }
+            .tabItem { Label(name, systemImage: icon) }
+    }
+}
+
+private struct InventoryProductRow: View {
+    let entry: InventoryEntry
+    let media: ProductMediaStore
+    let coverRevision: UUID?
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        NavigationLink(value: entry.id) {
+            HStack(spacing: 12) {
+                Group {
+                    if let thumbnail {
+                        Image(uiImage: thumbnail).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "shippingbox").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 46, height: 46)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.name).font(.headline)
                     Text("\(entry.aggregate.category.name) · \(entry.aggregate.activeItemCount) 件持有")
@@ -171,11 +202,24 @@ struct BeautyBoxTabs: View {
                 }
             }
         }
+        .accessibilityValue(thumbnail == nil ? "" : "有封面")
+        .task(id: coverRevision) {
+            let url = try? await media.coverURL(productId: entry.id)
+            guard !Task.isCancelled else { return }
+            thumbnail = url.flatMap(Self.loadThumbnail)
+        }
     }
 
-    private func placeholder(_ name: String, icon: String, description: String) -> some View {
-        NavigationStack { ContentUnavailableView(description, systemImage: icon).navigationTitle(name) }
-            .tabItem { Label(name, systemImage: icon) }
+    private static func loadThumbnail(from url: URL) -> UIImage? {
+        // 旧媒体记录可能只有原图，限制解码大小，避免在列表中加载全尺寸照片。
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 160
+              ] as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: image)
     }
 }
 
@@ -363,6 +407,7 @@ struct ProductDetail: View {
                 do {
                     guard let bytes = try await photo.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
                     try await model.services.media.replaceCover(productId: id, imageData: bytes)
+                    model.coverDidChange(for: id)
                     await loadCover()
                 } catch { failure = error.localizedDescription }
             }
@@ -448,7 +493,9 @@ private struct ItemExpiryConfirmationEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }.disabled(saving)
+                    Button("取消") { dismiss() }
+                        .disabled(saving)
+                        .accessibilityIdentifier("cancelExpiryConfirmation")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
@@ -554,6 +601,7 @@ private struct ItemLifecycleEditor: View {
                 if change.isOpening {
                     TextField("开封日期 YYYY-MM-DD", text: $openedDate)
                     TextField("开封后期限 PAO（月）", text: $pao).keyboardType(.numberPad)
+                        .accessibilityIdentifier("lifecyclePAO")
                 }
                 if change.isOpening || change.isResuming {
                     Stepper("剩余量 \(remaining)%", value: $remaining, in: 1...100)

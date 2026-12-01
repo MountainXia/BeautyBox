@@ -96,6 +96,50 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" -resultBundlePath "$RUNNER_TEMP/bb-ui.xcresult" test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
+      - name: Export the two requested simulator screenshots
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[native-preview]')
+        run: |
+          directory="$RUNNER_TEMP/bb-preview"
+          mkdir -p "$directory/attachments"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/bb-ui.xcresult" --output-path "$directory/attachments"
+          python3 - "$directory" <<'PYTHON'
+          import base64, hashlib, json, subprocess, sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          attachments = root / "attachments"
+          manifest = json.loads((attachments / "manifest.json").read_text())
+          for screen in ("inventory-filter", "expiry-confirmation"):
+              source = next((
+                  attachments / item["exportedFileName"]
+                  for test in manifest for item in test["attachments"]
+                  if item["suggestedHumanReadableName"].startswith("BeautyBoxPreview-" + screen)
+              ), None)
+              if source is None:
+                  raise SystemExit("Missing screenshot: " + screen)
+              preview = root / (screen + ".jpg")
+              for size in (1200, 1040, 900, 780, 660, 540):
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "70",
+                                  "-Z", str(size), str(source), "--out", str(preview)],
+                                 check=True, stdout=subprocess.DEVNULL)
+                  data = preview.read_bytes()
+                  encoded = base64.b64encode(data).decode("ascii")
+                  if len(encoded) <= 37000:
+                      break
+              else:
+                  raise SystemExit("Screenshot exceeds preview size limit: " + screen)
+              parts = [encoded[i:i + 3700] for i in range(0, len(encoded), 3700)]
+              digest = hashlib.sha256(data).hexdigest()
+              notes = [f"::notice title=BeautyBoxPreview-{screen}::{i}/{len(parts)} {digest} {part}"
+                       for i, part in enumerate(parts, 1)]
+              (root / (screen + ".txt")).write_text("\n".join(notes) + "\n")
+          PYTHON
+      - name: Expose inventory screenshot for download
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[native-preview]')
+        run: cat "$RUNNER_TEMP/bb-preview/inventory-filter.txt"
+      - name: Expose expiry screenshot for download
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[native-preview]')
+        run: cat "$RUNNER_TEMP/bb-preview/expiry-confirmation.txt"
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |

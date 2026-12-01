@@ -36,10 +36,15 @@ final class InventoryModel {
     private(set) var categories: [CategoryRecord] = []
     private(set) var brands: [BrandRecord] = []
     private(set) var spending: MoneySummary?
+    private(set) var coverRevisions: [String: UUID] = [:]
     var message: String?
     private var generation = 0
 
     init(services: AppStorageServices) { self.services = services }
+
+    func coverDidChange(for productID: String) {
+        coverRevisions[productID] = UUID()
+    }
 
     var selectableCategories: [CategoryRecord] {
         categories.filter(\.allowDirectProduct).sorted { $0.sortOrder < $1.sortOrder }
