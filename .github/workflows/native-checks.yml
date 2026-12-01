@@ -133,3 +133,57 @@ jobs:
           path: ${{ runner.temp }}/bb-ui.xcresult
           if-no-files-found: ignore
           retention-days: 3
+  device-package:
+    if: github.event_name == 'push' && github.event.repository.private == false && contains(github.event.head_commit.message, '[device-test]')
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build an unsigned app for an iPhone
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/bb-device-build" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
+            2>&1 | tee "$RUNNER_TEMP/bb-device.log"
+      - name: Verify and package the app for personal signing
+        run: |
+          app="$RUNNER_TEMP/bb-device-build/Build/Products/Release-iphoneos/BeautyBox.app"
+          exec_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          xcrun lipo -verify_arch arm64 "$app/$exec_name"
+          xcrun vtool -show-build "$app/$exec_name" | awk '$1 == "platform" && $2 == "IOS" {found=1} END {exit !found}'
+          cmp database/migrations/0001_schema_v1.sql "$app/migrations/0001_schema_v1.sql"
+          cmp database/seeds/0001_categories_v1.sql "$app/seeds/0001_categories_v1.sql"
+          output="$RUNNER_TEMP/bb-device-package"
+          mkdir -p "$output/Payload"
+          ditto "$app" "$output/Payload/BeautyBox.app"
+          cd "$output"
+          ditto -c -k --keepParent Payload BeautyBox-unsigned.ipa
+          unzip -tq BeautyBox-unsigned.ipa
+          shasum -a 256 BeautyBox-unsigned.ipa | tee SHA256SUMS.txt
+          {
+            echo "### Unsigned personal test package"
+            echo "Platform: iPhone (arm64)"
+            echo "Commit: $GITHUB_SHA"
+            echo 'Minimum iOS version:'
+            /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist"
+            echo 'SHA-256:'
+            cat SHA256SUMS.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the unsigned device package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BeautyBox-unsigned-iPhone
+          path: |
+            ${{ runner.temp }}/bb-device-package/BeautyBox-unsigned.ipa
+            ${{ runner.temp }}/bb-device-package/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Report iPhone compiler diagnostics on failure
+        if: failure()
+        run: |
+          if [[ -f "$RUNNER_TEMP/bb-device.log" ]]; then
+            grep -i 'error:' "$RUNNER_TEMP/bb-device.log" | head -8 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+          fi
