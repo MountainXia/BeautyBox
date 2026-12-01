@@ -103,7 +103,7 @@ jobs:
           mkdir -p "$directory/attachments" "$directory/screens"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/bb-ui.xcresult" --output-path "$directory/attachments"
           python3 - "$directory" <<'PYTHON'
-          import base64, json, shutil, subprocess, sys
+          import json, shutil, sys
           from pathlib import Path
           root = Path(sys.argv[1])
           expected = ("01-home", "02-inventory", "03-product")
@@ -117,14 +117,6 @@ jobs:
                       continue
                   original = attachments / attachment["exportedFileName"]
                   shutil.copyfile(original, root / "screens" / (screen + original.suffix))
-                  preview = root / (screen + ".jpg")
-                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "70",
-                                  "-Z", "800", str(original), "--out", str(preview)],
-                                 check=True, stdout=subprocess.DEVNULL)
-                  encoded = base64.b64encode(preview.read_bytes()).decode("ascii")
-                  parts = [encoded[i:i + 12000] for i in range(0, len(encoded), 12000)]
-                  for index, part in enumerate(parts):
-                      print(f"::notice title=BeautyBoxPreview-{screen}::{index + 1}/{len(parts)} {part}")
                   exported.add(screen)
           if exported != set(expected):
               raise SystemExit(f"Missing simulator previews: {sorted(set(expected) - exported)}")
@@ -137,6 +129,78 @@ jobs:
           path: ${{ runner.temp }}/bb-preview/screens
           if-no-files-found: error
           retention-days: 7
+      - name: Attach 01-home preview to the CI check
+        if: success()
+        run: |
+          python3 - "$RUNNER_TEMP/bb-preview/screens" "01-home" <<'PYTHON'
+          import base64, hashlib, subprocess, sys
+          from pathlib import Path
+          root, name = Path(sys.argv[1]), sys.argv[2]
+          original = next(root.glob(name + ".*"))
+          preview = root.parent / (name + ".jpg")
+          for size in (800, 680, 560, 460):
+              subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "65",
+                              "-Z", str(size), str(original), "--out", str(preview)],
+                             check=True, stdout=subprocess.DEVNULL)
+              data = preview.read_bytes()
+              encoded = base64.b64encode(data).decode("ascii")
+              if len(encoded) <= 37000:
+                  break
+          else:
+              raise SystemExit("Preview too large")
+          parts = [encoded[i:i + 3700] for i in range(0, len(encoded), 3700)]
+          digest = hashlib.sha256(data).hexdigest()
+          for i, part in enumerate(parts, 1):
+              print(f"::notice title=BeautyBoxPreview-{name}::{i}/{len(parts)} {digest} {part}")
+          PYTHON
+      - name: Attach 02-inventory preview to the CI check
+        if: success()
+        run: |
+          python3 - "$RUNNER_TEMP/bb-preview/screens" "02-inventory" <<'PYTHON'
+          import base64, hashlib, subprocess, sys
+          from pathlib import Path
+          root, name = Path(sys.argv[1]), sys.argv[2]
+          original = next(root.glob(name + ".*"))
+          preview = root.parent / (name + ".jpg")
+          for size in (800, 680, 560, 460):
+              subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "65",
+                              "-Z", str(size), str(original), "--out", str(preview)],
+                             check=True, stdout=subprocess.DEVNULL)
+              data = preview.read_bytes()
+              encoded = base64.b64encode(data).decode("ascii")
+              if len(encoded) <= 37000:
+                  break
+          else:
+              raise SystemExit("Preview too large")
+          parts = [encoded[i:i + 3700] for i in range(0, len(encoded), 3700)]
+          digest = hashlib.sha256(data).hexdigest()
+          for i, part in enumerate(parts, 1):
+              print(f"::notice title=BeautyBoxPreview-{name}::{i}/{len(parts)} {digest} {part}")
+          PYTHON
+      - name: Attach 03-product preview to the CI check
+        if: success()
+        run: |
+          python3 - "$RUNNER_TEMP/bb-preview/screens" "03-product" <<'PYTHON'
+          import base64, hashlib, subprocess, sys
+          from pathlib import Path
+          root, name = Path(sys.argv[1]), sys.argv[2]
+          original = next(root.glob(name + ".*"))
+          preview = root.parent / (name + ".jpg")
+          for size in (800, 680, 560, 460):
+              subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "65",
+                              "-Z", str(size), str(original), "--out", str(preview)],
+                             check=True, stdout=subprocess.DEVNULL)
+              data = preview.read_bytes()
+              encoded = base64.b64encode(data).decode("ascii")
+              if len(encoded) <= 37000:
+                  break
+          else:
+              raise SystemExit("Preview too large")
+          parts = [encoded[i:i + 3700] for i in range(0, len(encoded), 3700)]
+          digest = hashlib.sha256(data).hexdigest()
+          for i, part in enumerate(parts, 1):
+              print(f"::notice title=BeautyBoxPreview-{name}::{i}/{len(parts)} {digest} {part}")
+          PYTHON
       - name: Summarize the Apple toolchain failure
         if: failure()
         run: |
