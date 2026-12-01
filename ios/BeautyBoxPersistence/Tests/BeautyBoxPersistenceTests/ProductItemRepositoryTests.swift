@@ -145,15 +145,24 @@ struct ProductItemRepositoryTests {
         #expect(created.computedExpiryDate == "2028-01-01")
         #expect(created.computedExpiryBasis == "mfg_plus_shelf")
 
-        // 1. 开封使用中（2026-11-27 + 12m -> 2027-11-27 < 2028-01-01，取 min）
+        // 无效 PAO 和状态变化必须一起回滚。
+        #expect(throws: DomainError.self) {
+            try itemRepo.transitionLifecycle(itemId: "cream-1",
+                request: LifecycleTransitionRequest(targetStatus: .inUse, paoMonthsInput: 0, today: today))
+        }
+        #expect(try itemRepo.fetchItem(id: "cream-1")?.lifecycleStatus == "unopened")
+        #expect(try itemRepo.fetchItem(id: "cream-1")?.paoMonths == 12)
+
+        // 开封与补录 PAO 一起落库，再按较早日期计算。
         let openedRes = try itemRepo.transitionLifecycle(
             itemId: "cream-1",
-            request: LifecycleTransitionRequest(targetStatus: .inUse, today: today),
+            request: LifecycleTransitionRequest(targetStatus: .inUse, paoMonthsInput: 9, today: today),
             nowISO: "2026-11-27T10:02:00Z"
         )
         #expect(openedRes.record.lifecycleStatus == "in_use")
         #expect(openedRes.record.openedDate == "2026-11-27")
-        #expect(openedRes.record.computedExpiryDate == "2027-11-27")
+        #expect(openedRes.record.paoMonths == 9)
+        #expect(openedRes.record.computedExpiryDate == "2027-08-27")
         #expect(openedRes.record.computedExpiryBasis == "min_unopened_and_pao")
 
         // 2. 写入用户手动确认日期后，重新调整 raw_input 不静默覆盖 confirmed_expiry_date
@@ -176,6 +185,11 @@ struct ProductItemRepositoryTests {
         #expect(updatedRecord.confirmedExpiryDate == "2027-12-15") // 保护不被静默覆盖
 
         // 3. 标记已用完需二次确认，成功后残量归零，活跃件数降为 0，历史总消费仍计入
+        #expect(throws: DomainError.self) {
+            try itemRepo.transitionLifecycle(itemId: "cream-1",
+                request: LifecycleTransitionRequest(targetStatus: .finished, today: today))
+        }
+        #expect(try itemRepo.fetchItem(id: "cream-1")?.lifecycleStatus == "in_use")
         let finishedRes = try itemRepo.transitionLifecycle(
             itemId: "cream-1",
             request: LifecycleTransitionRequest(targetStatus: .finished, userConfirmed: true, today: today),

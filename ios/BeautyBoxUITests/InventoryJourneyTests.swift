@@ -33,6 +33,12 @@ final class InventoryJourneyTests: XCTestCase {
         saveEdit.tap()
         XCTAssertTrue(saveEdit.waitForNonExistence(timeout: 15), "编辑表单应在数据库保存完成后关闭")
         assertShade(shade)
+        changeLifecycle("记录开封")
+        assertLifecycle("使用中")
+        changeLifecycle("标记为已用完", cancel: true)
+        assertLifecycle("使用中")
+        changeLifecycle("标记为已用完")
+        assertLifecycle("已用完")
         app.buttons["pickCover"].tap()
         selectPhotoFromPicker()
         let pickerButton = app.buttons["pickCover"]
@@ -40,23 +46,27 @@ final class InventoryJourneyTests: XCTestCase {
         assertCover()
         app.terminate()
         app.launch()
-        let home = app.tabBars.buttons["首页"]
-        XCTAssertTrue(home.waitForExistence(timeout: 15))
-        home.tap()
-        capturePreview("01-home")
         app.tabBars.buttons["妆匣"].tap()
-        capturePreview("02-inventory")
         openProduct(original)
         assertShade(shade)
         assertCover()
-        capturePreview("03-product")
+        assertLifecycle("已用完")
     }
 
-    private func capturePreview(_ name: String) {
-        let preview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        preview.name = "BeautyBoxPreview-\(name)"
-        preview.lifetime = .keepAlways
-        add(preview)
+    private func changeLifecycle(_ action: String, cancel: Bool = false) {
+        app.buttons["lifecycleMenu"].tap()
+        app.buttons[action].tap()
+        let button = app.buttons[cancel ? "cancelLifecycle" : "confirmLifecycle"]
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        button.tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 15))
+    }
+
+    private func assertLifecycle(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        let status = app.descendants(matching: .any).matching(identifier: "lifecycleStatus").firstMatch
+        if !status.exists { app.swipeUp() }
+        XCTAssertTrue(status.waitForExistence(timeout: 15), file: file, line: line)
+        XCTAssertEqual(status.value as? String, expected, file: file, line: line)
     }
 
     private func selectPhotoFromPicker(file: StaticString = #filePath, line: UInt = #line) {

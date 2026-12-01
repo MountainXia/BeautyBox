@@ -80,6 +80,15 @@ final class InventoryModel {
         } catch { message = error.localizedDescription }
     }
 
+    func transition(itemID: String, request: LifecycleTransitionRequest) async throws {
+        let db = services.database
+        _ = try await Task.detached {
+            try GRDBProductItemRepository(database: db).transitionLifecycle(itemId: itemID, request: request)
+        }.value
+        do { try await reload() }
+        catch { message = "状态已保存，刷新时出错。请重新打开妆匣。" }
+    }
+
     func save(_ draft: ProductDraft) async throws {
         let db = services.database
         try await Task.detached { try draft.persist(in: db) }.value

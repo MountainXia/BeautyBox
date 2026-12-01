@@ -160,9 +160,13 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
                 throw PersistenceError.recordNotFound(entity: "product_items", id: itemId)
             }
 
+            guard record.deletedAt == nil else {
+                throw PersistenceError.alreadyInTrash(entity: "product_items", id: itemId)
+            }
             let domainItem = try record.toDomainItem()
             let outcome = try LifecycleEngine.transition(item: domainItem, request: request)
 
+            let opensForFirstTime = request.targetStatus == .inUse && (domainItem.lifecycleStatus == .unrecorded || domainItem.lifecycleStatus == .unopened)
             let updatedItem = try ProductItem(
                 id: domainItem.id,
                 productId: domainItem.productId,
@@ -177,7 +181,7 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
                 unopenedShelfMonths: domainItem.unopenedShelfMonths,
                 packagingExpDate: domainItem.packagingExpDate,
                 openedDate: outcome.openedDate,
-                paoMonths: domainItem.paoMonths,
+                paoMonths: opensForFirstTime ? request.paoMonthsInput ?? domainItem.paoMonths : domainItem.paoMonths,
                 confirmedExpiryDate: outcome.confirmedExpiryDate,
                 expiryConfirmedAt: outcome.expiryConfirmedAt,
                 confirmedInputFingerprint: outcome.confirmedInputFingerprint,
@@ -191,6 +195,7 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
 
             record.lifecycleStatus = updatedItem.lifecycleStatus.rawValue
             record.openedDate = updatedItem.openedDate?.isoString
+            record.paoMonths = updatedItem.paoMonths
             record.finishedAt = updatedItem.finishedAt?.isoString
             record.remainingPercent = updatedItem.remainingPercent
             record.lifecycleNote = updatedItem.lifecycleNote

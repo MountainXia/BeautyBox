@@ -122,6 +122,7 @@ struct ProductDetail: View {
     let model: InventoryModel
     let id: String
     @State private var route: EditorRoute?
+    @State private var lifecycleRoute: ItemLifecycleChange?
     @State private var showPhotoPicker = false
     @State private var picked: PhotosPickerItem?
     @State private var cover: UIImage?
@@ -167,13 +168,30 @@ struct ProductDetail: View {
                 }
                 ForEach(Array(entry.items.enumerated()), id: \.element.id) { offset, owned in
                     Section("第 \(offset + 1) 件") {
-                        LabeledContent("状态", value: statusName(owned.item.lifecycleStatus))
+                        LabeledContent("状态", value: owned.item.lifecycleStatus.displayName)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("状态")
+                            .accessibilityValue(owned.item.lifecycleStatus.displayName)
+                            .accessibilityIdentifier("lifecycleStatus")
+                        Menu("变更状态") {
+                            ForEach(LifecycleStatus.allCases.filter { owned.item.lifecycleStatus.allowsQuickChange(to: $0) }, id: \.self) { status in
+                                Button(status.actionName(from: owned.item.lifecycleStatus)) { beginLifecycle(owned.item, status) }
+                            }
+                        }
+                        .accessibilityIdentifier("lifecycleMenu")
                         if let money = owned.item.purchasePrice { LabeledContent("购买金额", value: money.displayString) }
                         if let confirmed = owned.expiry.confirmedExpiryDate { LabeledContent("用户确认到期日", value: confirmed.isoString) }
                         if let computed = owned.expiry.computedExpiryDate { LabeledContent("系统推算到期日", value: computed.isoString) }
                         LabeledContent("展示到期日", value: owned.expiry.effectiveExpiryDate?.isoString ?? "未记录")
                         if owned.expiry.needsReconfirmationPrompt { Text("原始日期已变更，请复核已确认的到期日。") }
                         Button("编辑产品与本件信息") { edit(entry, owned) }.accessibilityIdentifier("editItem")
+                        if owned.item.lifecycleStatus != .unrecorded {
+                            Menu("更多操作") {
+                                Button("重置为未记录状态", role: .destructive) {
+                                    beginLifecycle(owned.item, .unrecorded)
+                                }
+                            }
+                        }
                     }
                 }
             } else { ContentUnavailableView("无法找到产品", systemImage: "shippingbox") }
@@ -181,6 +199,7 @@ struct ProductDetail: View {
         .navigationTitle("产品详情")
         .photosPicker(isPresented: $showPhotoPicker, selection: $picked, matching: .images)
         .sheet(item: $route) { ProductEditor(model: model, draft: $0.draft) }
+        .sheet(item: $lifecycleRoute) { ItemLifecycleEditor(model: model, change: $0) }
         .task(id: id) { await loadCover() }
         .onChange(of: picked) { _, photo in
             guard let photo else { return }
@@ -208,12 +227,131 @@ struct ProductDetail: View {
         } catch { failure = error.localizedDescription }
     }
 
-    private func statusName(_ status: LifecycleStatus) -> String {
-        switch status {
+    private func beginLifecycle(_ item: ProductItem, _ target: LifecycleStatus) {
+        do {
+            lifecycleRoute = try ItemLifecycleChange(item: item, target: target, today: InventoryModel.today())
+        } catch { model.message = error.localizedDescription }
+    }
+}
+
+private extension LifecycleStatus {
+    var displayName: String {
+        switch self {
         case .unrecorded: "未记录"
         case .unopened: "未开封"
         case .inUse: "使用中"
         case .finished: "已用完"
         }
+    }
+
+    func allowsQuickChange(to target: Self) -> Bool {
+        target.isShortcutSelectable && target != self && (target != .finished || self == .inUse)
+    }
+
+    func actionName(from current: Self) -> String {
+        switch self {
+        case .unrecorded: "重置为未记录状态"
+        case .unopened: current == .unrecorded ? "标记为未开封" : "退回未开封"
+        case .inUse: current == .finished ? "恢复使用" : "记录开封"
+        case .finished: "标记为已用完"
+        }
+    }
+}
+
+private struct ItemLifecycleChange: Identifiable {
+    let item: ProductItem
+    let target: LifecycleStatus
+    let today: PureDate
+    var id: String { item.id }
+
+    var isOpening: Bool { target == .inUse && item.lifecycleStatus != .finished }
+    var isResuming: Bool { target == .inUse && item.lifecycleStatus == .finished }
+
+    var message: String {
+        switch target {
+        case .unrecorded: "将清除开封、用完、剩余量、生命周期备注和已确认到期日。照片、原始保质期与历史记录会保留。"
+        case .unopened:
+            item.lifecycleStatus == .unrecorded
+                ? "如需补录生产日期、保质期或包装到期日，可在编辑页填写。"
+                : "将清除开封和用完日期，剩余量恢复为 100%，并按未开封资料重新计算有效期。"
+        case .finished: "将归入已用完记录，剩余量设为 0%，并停止主动临期提示。"
+        case .inUse: isResuming ? "将清除用完日期并恢复有效期提醒。" : "请核对开封日期和开封后使用期限。"
+        }
+    }
+}
+
+private struct ItemLifecycleEditor: View {
+    let model: InventoryModel
+    let change: ItemLifecycleChange
+    @Environment(\.dismiss) private var dismiss
+    @State private var openedDate: String
+    @State private var pao: String
+    @State private var remaining: Int
+    @State private var saving = false
+    @State private var failure: String?
+
+    init(model: InventoryModel, change: ItemLifecycleChange) {
+        self.model = model
+        self.change = change
+        _openedDate = State(initialValue: change.today.isoString)
+        _pao = State(initialValue: change.item.paoMonths.map(String.init) ?? "")
+        _remaining = State(initialValue: change.isResuming ? 50 : change.item.remainingPercent ?? 100)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Text(change.message)
+                if change.isOpening {
+                    TextField("开封日期 YYYY-MM-DD", text: $openedDate)
+                    TextField("开封后期限 PAO（月）", text: $pao).keyboardType(.numberPad)
+                }
+                if change.isOpening || change.isResuming {
+                    Stepper("剩余量 \(remaining)%", value: $remaining, in: 1...100)
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .navigationTitle(change.target.actionName(from: change.item.lifecycleStatus))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消", role: .cancel) { dismiss() }
+                        .disabled(saving)
+                        .accessibilityIdentifier("cancelLifecycle")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确认", role: change.target == .unrecorded ? .destructive : nil) {
+                        Task { await save() }
+                    }
+                    .disabled(saving)
+                    .accessibilityIdentifier("confirmLifecycle")
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+    }
+
+    private func save() async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            let dateText = openedDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            let monthsText = pao.trimmingCharacters(in: .whitespacesAndNewlines)
+            let opened = change.isOpening && !dateText.isEmpty ? try PureDate(isoString: dateText) : nil
+            let months = change.isOpening ? Int(monthsText) : nil
+            if change.isOpening, !monthsText.isEmpty, (months ?? 0) <= 0 {
+                failure = "开封后期限请输入正整数月数。"
+                return
+            }
+            let reset = change.target == .unrecorded
+            let request = LifecycleTransitionRequest(targetStatus: change.target,
+                source: reset ? .dedicatedResetFlow : .quickAction, userConfirmed: true,
+                openedDateInput: opened, paoMonthsInput: months,
+                remainingPercentInput: change.isOpening || change.isResuming ? remaining : nil,
+                today: change.today)
+            try await model.transition(itemID: change.item.id, request: request)
+            dismiss()
+        } catch { failure = error.localizedDescription }
     }
 }

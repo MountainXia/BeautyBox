@@ -32,6 +32,8 @@ public struct LifecycleTransitionRequest: Equatable, Hashable, Sendable {
     public let source: TransitionSource
     public let userConfirmed: Bool
     public let openedDateInput: PureDate?
+    /// 开封时补录的 PAO 月数。nil 保留原资料。
+    public let paoMonthsInput: Int?
     public let finishedDateInput: PureDate?
     public let remainingPercentInput: Int?
     public let today: PureDate
@@ -41,6 +43,7 @@ public struct LifecycleTransitionRequest: Equatable, Hashable, Sendable {
         source: TransitionSource = .quickAction,
         userConfirmed: Bool = false,
         openedDateInput: PureDate? = nil,
+        paoMonthsInput: Int? = nil,
         finishedDateInput: PureDate? = nil,
         remainingPercentInput: Int? = nil,
         today: PureDate
@@ -49,6 +52,7 @@ public struct LifecycleTransitionRequest: Equatable, Hashable, Sendable {
         self.source = source
         self.userConfirmed = userConfirmed
         self.openedDateInput = openedDateInput
+        self.paoMonthsInput = paoMonthsInput
         self.finishedDateInput = finishedDateInput
         self.remainingPercentInput = remainingPercentInput
         self.today = today
