@@ -20,6 +20,7 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
     case invalidLookRating(field: String, value: Int)
     case invalidLookDuration(Int)
     case cannotLinkTrashedItem(itemId: String)
+    case cannotLinkUnavailableItem(itemId: String)
     case invalidTimestampFormat(String)
     case computedExpiryChanged
     case itemDoesNotBelongToLensCategory
@@ -62,6 +63,8 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
             return "妆容耗时不能为负数：\(value)"
         case .cannotLinkTrashedItem(let itemId):
             return "不能将已进入回收站的实物(\(itemId))关联到妆容记录"
+        case .cannotLinkUnavailableItem:
+            return "所选实物已用完或归档。请返回选件页面重新选择。"
         case .invalidTimestampFormat(let raw):
             return "时间戳格式无效（需 ISO-8601）：\(raw)"
         case .computedExpiryChanged:

@@ -127,6 +127,27 @@ final class InventoryJourneyTests: XCTestCase {
         assertLensValue("lensBoxBatch-1", "L001")
         assertLensValue("lensBoxProfile-2", "右眼 · -3.25")
         assertLensValue("lensBoxBatch-2", "R002")
+
+        app.tabBars.buttons["妆容"].tap()
+        tapInventoryButton("newLook")
+        let lookName = "Test-Pair-" + suffix
+        let name = app.textFields["lookName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText(lookName)
+        tapInventoryButton("chooseLookItems")
+        let pair = app.buttons["chooseLookLensPair"]
+        for _ in 0..<3 where !pair.isHittable { app.swipeUp() }
+        tapInventoryButton("chooseLookLensPair")
+        tapInventoryButton("doneChoosingLookItems")
+        let save = app.buttons["saveLook"]
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+        openProduct(lookName)
+        for power in ["-2.50 (左眼)", "-3.25 (右眼)"] {
+            let snapshot = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", power)).firstMatch
+            XCTAssertTrue(snapshot.waitForExistence(timeout: 10))
+        }
     }
 
     private func editLensBox(_ box: Int, eye: String, power: String, batch: String) {
@@ -228,13 +249,22 @@ final class InventoryJourneyTests: XCTestCase {
 
     func testCreateEditAndReloadLookDiary() {
         let name = "Test-Look-" + String(UUID().uuidString.prefix(8))
+        let product = "Test-Look-Product-" + String(UUID().uuidString.prefix(8))
         let notes = "This is a private test note."
+        app.tabBars.buttons["妆匣"].tap()
+        createProduct(product, category: "L3_MK_LIP_STICK")
         app.tabBars.buttons["妆容"].tap()
         tapInventoryButton("newLook")
         let nameField = app.textFields["lookName"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))
         nameField.tap()
         nameField.typeText(name)
+        tapInventoryButton("chooseLookItems")
+        XCTAssertTrue(app.staticTexts[product].waitForExistence(timeout: 10))
+        let item = app.buttons.matching(identifier: "lookItem-1").firstMatch
+        XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        item.tap()
+        tapInventoryButton("doneChoosingLookItems")
         let rating = app.buttons["lookRating-self-4"]
         for _ in 0..<5 where !rating.isHittable { app.swipeUp() }
         tapInventoryButton("lookRating-self-4")
@@ -262,6 +292,9 @@ final class InventoryJourneyTests: XCTestCase {
         let overall = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND value == %@", "整体满意度", "4 星")).firstMatch
         XCTAssertTrue(overall.exists)
         XCTAssertFalse(app.staticTexts["妆容协调度"].exists)
+        let snapshot = app.staticTexts[product]
+        if !snapshot.exists { app.swipeUp() }
+        XCTAssertTrue(snapshot.waitForExistence(timeout: 10))
     }
 
     private func createProduct(_ name: String, category: String, cycle: String? = nil, price: String? = nil) {

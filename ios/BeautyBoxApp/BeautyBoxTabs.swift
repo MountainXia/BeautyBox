@@ -56,7 +56,7 @@ struct BeautyBoxTabs: View {
                 .toolbar { Button { add = true } label: { Label("新增产品", systemImage: "plus") }.accessibilityIdentifier("newProduct") }
                 .navigationDestination(for: String.self) { ProductDetail(model: model, id: $0) }
             }.tabItem { Label("妆匣", systemImage: "shippingbox") }
-            LookDiaryTab(database: model.services.database)
+            LookDiaryTab(inventory: model)
                 .tabItem { Label("妆容", systemImage: "paintbrush") }
             placeholder("日常", icon: "calendar", description: "测试版暂未开放日常记录")
             NavigationStack {

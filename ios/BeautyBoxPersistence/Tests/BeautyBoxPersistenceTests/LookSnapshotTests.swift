@@ -269,6 +269,39 @@ struct LookSnapshotTests {
         #expect(persisted?.linkedItems[0].brandNameSnapshot == "Charlotte Tilbury")
         #expect(persisted?.linkedItems[0].specSnapshot == "30ml")
 
+        let fresh = try prodRepo.createProduct(
+            CreateProductInput(id: "p-pair", categoryId: "cat-seed-l2_ln_cosmetic",
+                               lensProfile: ProductLensProfile(replacementCycle: .daily))
+        )
+        let left = try ProductItem(id: "l-pair", productId: fresh.product.id, lensEyeSide: .left, lensPower: "-2.50")
+        let right = try ProductItem(id: "r-pair", productId: fresh.product.id, lensEyeSide: .right, lensPower: "-3.25")
+        let finished = try ProductItem(id: "finished-pair", productId: fresh.product.id,
+                                       lifecycleStatus: .finished, remainingPercent: 0)
+        _ = try itemRepo.createItemsBatch([left, right, finished].map { CreateProductItemInput(item: $0) }, today: today)
+        let updated = try reopenedLookRepo.updateLook(
+            id: look.look.id,
+            input: UpdateLookInput(name: "配对妆容", lookDate: today,
+                                   itemChanges: LookItemChanges(addedItemIDs: [left.id, left.id, right.id], removedSnapshotIDs: []))
+        )
+        #expect(updated.linkedItems.first == persisted?.linkedItems.first)
+        #expect(updated.linkedItems.compactMap(\.productItemId) == [left.id, right.id])
+        #expect(updated.linkedItems.dropFirst().map(\.specSnapshot) == ["-2.50 (左眼)", "-3.25 (右眼)"])
+        let oldSnapshot = try #require(updated.linkedItems.first)
+        #expect(throws: PersistenceError.cannotLinkUnavailableItem(itemId: finished.id)) {
+            _ = try reopenedLookRepo.updateLook(
+                id: look.look.id,
+                input: UpdateLookInput(name: "应回滚", lookDate: today,
+                                       itemChanges: LookItemChanges(addedItemIDs: [finished.id], removedSnapshotIDs: [oldSnapshot.id]))
+            )
+        }
+        #expect(try reopenedLookRepo.fetchLook(id: look.look.id) == updated)
+        let removed = try reopenedLookRepo.updateLook(
+            id: look.look.id,
+            input: UpdateLookInput(name: updated.look.name, lookDate: today,
+                                   itemChanges: LookItemChanges(addedItemIDs: [], removedSnapshotIDs: [oldSnapshot.id]))
+        )
+        #expect(removed.linkedItems == Array(updated.linkedItems.dropFirst()))
+
         // 软删的实物不可关联进新妆容
         let trashedProd = try prodRepo.createProduct(
             CreateProductInput(id: "p-trash", brandName: "MAC", categoryId: "cat-seed-l3_mk_base_foundation"),

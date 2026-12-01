@@ -15,6 +15,17 @@ public struct LookItemLinkInput: Equatable, Sendable {
     }
 }
 
+/// 以快照 ID 移除历史关联，包含来源实物已经彻删的快照。
+public struct LookItemChanges: Sendable {
+    public let addedItemIDs: [String]
+    public let removedSnapshotIDs: Set<String>
+
+    public init(addedItemIDs: [String], removedSnapshotIDs: Set<String>) {
+        self.addedItemIDs = addedItemIDs
+        self.removedSnapshotIDs = removedSnapshotIDs
+    }
+}
+
 /// 新增妆容记录入参。
 public struct CreateLookInput: Sendable {
     public let id: String
@@ -81,6 +92,7 @@ public struct UpdateLookInput: Sendable {
     public let notesPrivate: String?
     public let replaceLinkedItems: [LookItemLinkInput]?
     public let preserveTimingAndCover: Bool
+    public let itemChanges: LookItemChanges?
 
     public init(
         name: String,
@@ -96,7 +108,8 @@ public struct UpdateLookInput: Sendable {
         tags: [String] = [],
         notesPrivate: String? = nil,
         replaceLinkedItems: [LookItemLinkInput]? = nil,
-        preserveTimingAndCover: Bool = false
+        preserveTimingAndCover: Bool = false,
+        itemChanges: LookItemChanges? = nil
     ) {
         self.name = name
         self.lookDate = lookDate
@@ -112,6 +125,7 @@ public struct UpdateLookInput: Sendable {
         self.notesPrivate = notesPrivate
         self.replaceLinkedItems = replaceLinkedItems
         self.preserveTimingAndCover = preserveTimingAndCover
+        self.itemChanges = itemChanges
     }
 }
 
@@ -269,7 +283,26 @@ public final class GRDBLookRepository: LookRepository, Sendable {
                 }
             }
 
+            if let changes = input.itemChanges {
+                try Self.applyItemChanges(changes, to: look.id, in: db, nowISO: nowISO)
+            }
             return try Self.assembleAggregate(in: db, look: look)
+        }
+    }
+
+    private static func applyItemChanges(_ changes: LookItemChanges, to lookID: String, in db: Database, nowISO: String) throws {
+        for id in changes.removedSnapshotIDs {
+            try db.execute(sql: "DELETE FROM look_product_items WHERE look_id = ? AND id = ?;", arguments: [lookID, id])
+        }
+        guard !changes.addedItemIDs.isEmpty else { return }
+        let existing = try LookProductItemRecord.fetchAll(db, sql: "SELECT * FROM look_product_items WHERE look_id = ?;",
+                                                         arguments: [lookID])
+        var linked = Set(existing.compactMap(\.productItemId))
+        var order = existing.map(\.stepOrder).max() ?? -1
+        for id in changes.addedItemIDs where linked.insert(id).inserted {
+            if order < Int.max { order += 1 }
+            let link = LookItemLinkInput(productItemId: id, stepOrder: order)
+            try buildSnapshotRecord(in: db, lookId: lookID, link: link, nowISO: nowISO).insert(db)
         }
     }
 
@@ -319,9 +352,15 @@ public final class GRDBLookRepository: LookRepository, Sendable {
             throw PersistenceError.recordNotFound(entity: "products", id: itemRecord.productId)
         }
 
+        guard prodRecord.deletedAt == nil else {
+            throw PersistenceError.cannotLinkTrashedItem(itemId: itemRecord.id)
+        }
+        let domainItem = try itemRecord.toDomainItem()
+        guard prodRecord.archivedAt == nil, itemRecord.archivedAt == nil, domainItem.lifecycleStatus.countsAsActiveOwned else {
+            throw PersistenceError.cannotLinkUnavailableItem(itemId: itemRecord.id)
+        }
         let aggregate = try GRDBProductRepository.assembleAggregate(in: db, productRecord: prodRecord)
         let categoryPath = try buildCategoryPathSnapshot(in: db, leafCategory: aggregate.category)
-        let domainItem = try itemRecord.toDomainItem()
         let specSnapshot = buildSpecSnapshot(product: aggregate.product, item: domainItem)
 
         return LookProductItemRecord(

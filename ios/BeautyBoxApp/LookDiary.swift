@@ -4,11 +4,13 @@ import BeautyBoxPersistence
 
 @MainActor
 struct LookDiaryTab: View {
+    let inventory: InventoryModel
     @State private var model: LookDiaryModel
     @State private var editor: LookDiaryDraft?
 
-    init(database: BeautyBoxDatabase) {
-        _model = State(initialValue: LookDiaryModel(database: database))
+    init(inventory: InventoryModel) {
+        self.inventory = inventory
+        _model = State(initialValue: LookDiaryModel(database: inventory.services.database))
     }
 
     var body: some View {
@@ -55,7 +57,7 @@ struct LookDiaryTab: View {
             .refreshable { await model.reload() }
         }
         .task { await model.reload() }
-        .sheet(item: $editor) { draft in LookDiaryEditor(model: model, draft: draft) }
+        .sheet(item: $editor) { draft in LookDiaryEditor(model: model, inventory: inventory, draft: draft) }
     }
 }
 
@@ -128,12 +130,7 @@ private struct LookDiaryDetail: View {
             if !entry.linkedItems.isEmpty {
                 Section("关联产品") {
                     ForEach(entry.linkedItems, id: \.id) { link in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(link.productNameSnapshot)
-                            let detail = [link.brandNameSnapshot, link.shadeSnapshot, link.categorySnapshot, link.specSnapshot]
-                                .compactMap { $0 }.joined(separator: " · ")
-                            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
-                        }
+                        LookSnapshotLabel(link: link)
                     }
                 }
             }
@@ -160,6 +157,13 @@ private struct LookDiaryDraft: Identifiable, Sendable {
     var coordinationRating: Int?
     var colorRating: Int?
     var wearRating: Int?
+    let existingLinks: [LookProductItemRecord]
+    var addedItemIDs: [String] = []
+    var removedSnapshotIDs: Set<String> = []
+
+    var retainedLinks: [LookProductItemRecord] {
+        existingLinks.filter { !removedSnapshotIDs.contains($0.id) }
+    }
 
     init(entry: LookAggregate? = nil) {
         let look = entry?.look
@@ -175,6 +179,7 @@ private struct LookDiaryDraft: Identifiable, Sendable {
         coordinationRating = look?.coordinationRating
         colorRating = look?.colorRating
         wearRating = look?.wearRating
+        existingLinks = entry?.linkedItems ?? []
     }
 
     func persist(in database: BeautyBoxDatabase) throws {
@@ -187,17 +192,20 @@ private struct LookDiaryDraft: Identifiable, Sendable {
             _ = try repository.updateLook(
                 id: id,
                 input: UpdateLookInput(name: name, lookDate: date, style: style, scene: scene, ratings: ratings,
-                                       tags: tags, notesPrivate: privateNotes, preserveTimingAndCover: true)
+                                       tags: tags, notesPrivate: privateNotes, preserveTimingAndCover: true,
+                                       itemChanges: LookItemChanges(addedItemIDs: addedItemIDs, removedSnapshotIDs: removedSnapshotIDs))
             )
         } else {
+            let links = addedItemIDs.enumerated().map { LookItemLinkInput(productItemId: $0.element, stepOrder: $0.offset) }
             _ = try repository.createLook(CreateLookInput(id: id, name: name, lookDate: date, style: style, scene: scene,
-                                                          ratings: ratings, tags: tags, notesPrivate: privateNotes))
+                                                          ratings: ratings, tags: tags, notesPrivate: privateNotes, linkedItems: links))
         }
     }
 }
 
 private struct LookDiaryEditor: View {
     let model: LookDiaryModel
+    let inventory: InventoryModel
     @State var draft: LookDiaryDraft
     @State private var pendingTag = ""
     @State private var saving = false
@@ -212,6 +220,20 @@ private struct LookDiaryEditor: View {
                         .accessibilityIdentifier("lookName")
                     DatePicker("妆容日期", selection: $draft.date, displayedComponents: .date)
                         .environment(\.calendar, LookDiaryDate.calendar)
+                }
+                Section("关联产品") {
+                    NavigationLink {
+                        LookItemPicker(entries: inventory.entries, alreadyLinked: Set(draft.retainedLinks.compactMap(\.productItemId)),
+                                       selection: $draft.addedItemIDs)
+                    } label: {
+                        LabeledContent("选择妆容用到的实物", value: draft.addedItemIDs.isEmpty ? "" : "新增 \(draft.addedItemIDs.count) 件")
+                    }
+                    .accessibilityIdentifier("chooseLookItems")
+                    ForEach(draft.retainedLinks, id: \.id) { link in
+                        LookSnapshotLabel(link: link).swipeActions {
+                            Button("移除关联", role: .destructive) { draft.removedSnapshotIDs.insert(link.id) }
+                        }
+                    }
                 }
                 Section("妆容风格") {
                     LookPresetField(text: $draft.style, prompt: "自定义风格",
@@ -281,6 +303,109 @@ private struct LookDiaryEditor: View {
                 failure = error.localizedDescription
             }
         }
+    }
+}
+
+private struct LookSnapshotLabel: View {
+    let link: LookProductItemRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(link.productNameSnapshot)
+            let detail = [link.brandNameSnapshot, link.shadeSnapshot, link.categorySnapshot, link.specSnapshot]
+                .compactMap { $0 }.joined(separator: " · ")
+            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+private struct LookItemPicker: View {
+    let entries: [InventoryEntry]
+    let alreadyLinked: Set<String>
+    @Binding var selection: [String]
+    @State private var search = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let products = entries.filter { entry in
+            (term.isEmpty || [entry.name, entry.aggregate.category.name, entry.aggregate.brand?.name ?? ""]
+                .contains { $0.localizedStandardContains(term) }) && entry.items.contains(where: isAvailable)
+        }
+        List {
+            if products.isEmpty {
+                ContentUnavailableView("没有符合条件的实物", systemImage: "shippingbox")
+            }
+            ForEach(products) { product in
+                Section(product.name) {
+                    itemRows(for: product)
+                }
+            }
+        }
+        .navigationTitle("选择实物")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成") { dismiss() }.accessibilityIdentifier("doneChoosingLookItems")
+            }
+        }
+        .searchable(text: $search, prompt: "搜索产品、品牌或品类")
+    }
+
+    private func isAvailable(_ owned: OwnedItem) -> Bool {
+        owned.record.archivedAt == nil && owned.item.lifecycleStatus.countsAsActiveOwned
+    }
+
+    @ViewBuilder
+    private func itemRows(for product: InventoryEntry) -> some View {
+        let available = product.items.filter(isAvailable)
+        let numbers = Dictionary(uniqueKeysWithValues: product.items.enumerated().map { ($0.element.id, $0.offset + 1) })
+        let unit = product.aggregate.category.defaultUnit
+        if product.aggregate.product.category.isLensCategory {
+            let pairing = LensConstraintValidator.summarizePairing(boxes: available.map(\.item))
+            let pair = pairing.leftBoxes + pairing.rightBoxes
+            if pairing.leftBoxes.count == 1, pairing.rightBoxes.count == 1 {
+                let ids = pair.map(\.id).filter { !alreadyLinked.contains($0) }
+                if !ids.isEmpty {
+                    let selected = ids.allSatisfy { selection.contains($0) }
+                    Button(selected ? "取消本对新选" : "选择左右眼一对") {
+                        if selected { selection.removeAll { ids.contains($0) } }
+                        else { selection.append(contentsOf: ids.filter { !selection.contains($0) }) }
+                    }
+                    .accessibilityIdentifier("chooseLookLensPair")
+                }
+            }
+            ForEach(pair + pairing.bothBoxes + pairing.unspecifiedBoxes) { item in
+                row(item, number: numbers[item.id, default: 1], unit: unit, isLens: true)
+            }
+        } else {
+            ForEach(available) { owned in
+                row(owned.item, number: numbers[owned.id, default: 1], unit: unit, isLens: false)
+            }
+        }
+    }
+
+    private func row(_ item: ProductItem, number: Int, unit: String, isLens: Bool) -> some View {
+        let linked = alreadyLinked.contains(item.id)
+        let selected = linked || selection.contains(item.id)
+        let lens = isLens ? [item.lensEyeSide?.displayName ?? "未指定", item.lensPower, item.batchCode] : []
+        let detail = (lens + [item.packagingExpDate.map { "包装到期 \($0.isoString)" }]).compactMap { $0 }.joined(separator: " · ")
+        return Button {
+            if selected { selection.removeAll { $0 == item.id } }
+            else { selection.append(item.id) }
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("第 \(number) \(unit)")
+                    if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }
+        }
+        .disabled(linked)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("lookItem-\(number)")
     }
 }
 
