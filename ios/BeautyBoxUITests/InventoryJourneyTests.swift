@@ -190,6 +190,40 @@ final class InventoryJourneyTests: XCTestCase {
         assertItemPrice("21.00", item: 1)
         assertLifecycle("未记录", item: 2)
         assertItemPrice("37.00", item: 2)
+
+        tapInventoryButton("addOwnedItem")
+        assertHeldCount("3 支")
+        tapInventoryButton("reduceOwnedItem")
+        assertHeldCount("2 支")
+        XCTAssertFalse(app.buttons["cancelItemReduction"].exists)
+        tapInventoryButton("reduceOwnedItem")
+        let sheet = app.buttons["cancelItemReduction"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["requestMoveToTrash"].exists)
+        tapInventoryButton("reduceChoice-1")
+        XCTAssertTrue(app.buttons["标记为已用完"].exists)
+        tapInventoryButton("reduceChoice-2")
+        tapInventoryButton("requestMoveToTrash")
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        alert.buttons["取消"].tap()
+        XCTAssertTrue(sheet.exists)
+        tapInventoryButton("requestMoveToTrash")
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        alert.buttons["确认移入回收站"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 15))
+        assertHeldCount("1 支")
+        assertLifecycle("使用中")
+        assertItemPrice("21.00", item: 1)
+    }
+
+    private func assertHeldCount(_ value: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.descendants(matching: .any).matching(identifier: "productHeldCount").firstMatch
+        for _ in 0..<4 where !row.exists { app.swipeDown() }
+        let expected = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND value == %@", "productHeldCount", value)
+        ).firstMatch
+        XCTAssertTrue(expected.waitForExistence(timeout: 15), file: file, line: line)
     }
 
     private func createProduct(_ name: String, category: String, cycle: String? = nil, price: String? = nil) {

@@ -311,12 +311,13 @@ struct ProductDetail: View {
     @State private var lifecycleRoute: ItemLifecycleChange?
     @State private var expiryRoute: OwnedItem?
     @State private var lensBoxRoute: OwnedItem?
+    @State private var showItemReduction = false
     @State private var expandedLifecycleItemID: String?
     @State private var showPhotoPicker = false
     @State private var picked: PhotosPickerItem?
     @State private var cover: UIImage?
     @State private var importing = false
-    @State private var addingItem = false
+    @State private var changingQuantity = false
     @State private var failure: String?
 
     var body: some View {
@@ -417,19 +418,26 @@ struct ProductDetail: View {
         }
         .navigationTitle("产品详情")
         .toolbar {
-            if model.entries.contains(where: { $0.id == id }) {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        addingItem = true
-                        Task {
-                            defer { addingItem = false }
-                            do { try await model.addItem(to: id) }
-                            catch { model.message = error.localizedDescription }
+            if let entry = model.entries.first(where: { $0.id == id }) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if entry.aggregate.activeItemCount > 0 {
+                        Button {
+                            changeQuantity {
+                                let blankRemoved = try await model.removeBlankItem(from: id)
+                                showItemReduction = !blankRemoved
+                            }
+                        } label: {
+                            Label("减少一件", systemImage: "minus")
                         }
+                        .disabled(changingQuantity)
+                        .accessibilityIdentifier("reduceOwnedItem")
+                    }
+                    Button {
+                        changeQuantity { try await model.addItem(to: id) }
                     } label: {
                         Label("新增一件", systemImage: "plus")
                     }
-                    .disabled(addingItem)
+                    .disabled(changingQuantity)
                     .accessibilityIdentifier("addOwnedItem")
                 }
             }
@@ -439,6 +447,7 @@ struct ProductDetail: View {
         .sheet(item: $lifecycleRoute) { ItemLifecycleEditor(model: model, change: $0) }
         .sheet(item: $expiryRoute) { ItemExpiryConfirmationEditor(model: model, owned: $0) }
         .sheet(item: $lensBoxRoute) { LensBoxEditor(model: model, item: $0.item) }
+        .sheet(isPresented: $showItemReduction) { ItemReductionSheet(model: model, productID: id) }
         .task(id: id) { await loadCover() }
         .onChange(of: picked) { _, photo in
             guard let photo else { return }
@@ -452,6 +461,16 @@ struct ProductDetail: View {
                     await loadCover()
                 } catch { failure = error.localizedDescription }
             }
+        }
+    }
+
+    private func changeQuantity(_ operation: @escaping @MainActor () async throws -> Void) {
+        guard !changingQuantity else { return }
+        changingQuantity = true
+        Task {
+            defer { changingQuantity = false }
+            do { try await operation() }
+            catch { model.message = error.localizedDescription }
         }
     }
 
@@ -513,6 +532,137 @@ struct ProductDetail: View {
         do {
             lifecycleRoute = try ItemLifecycleChange(item: item, target: target, today: InventoryModel.today())
         } catch { model.message = error.localizedDescription }
+    }
+}
+
+private struct ItemReductionSheet: View {
+    private struct Choice: Identifiable {
+        let owned: OwnedItem
+        let number: Int
+        let title: String
+        var id: String { owned.id }
+
+        var detail: String {
+            let item = owned.item
+            return [
+                item.lifecycleStatus.displayName,
+                item.purchasePrice?.displayString,
+                item.purchaseDate.map { "购买 \($0.isoString)" },
+                item.manufactureDate.map { "生产 \($0.isoString)" },
+                item.openedDate.map { "开封 \($0.isoString)" },
+                item.packagingExpDate.map { "包装到期 \($0.isoString)" },
+                item.lensEyeSide?.displayName,
+                item.lensPower,
+                item.batchCode
+            ].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    private enum Action {
+        case finish, trash
+
+        var title: String { self == .finish ? "标记为已用完" : "移入回收站" }
+        var note: String {
+            self == .finish
+                ? "本件将退出当前持有，购买和使用历史会保留。"
+                : "本件将移入 7 天回收站。彻底清理时也会清理本件的使用打卡，历史妆容快照仍会保留。"
+        }
+    }
+
+    let model: InventoryModel
+    let productID: String
+    @State private var selectedID: String?
+    @State private var action: Action = .trash
+    @State private var confirming = false
+    @State private var saving = false
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var choices: [Choice] {
+        guard let product = model.entries.first(where: { $0.id == productID }) else { return [] }
+        return product.items.enumerated().compactMap { offset, owned in
+            guard owned.item.lifecycleStatus.countsAsActiveOwned else { return nil }
+            return Choice(owned: owned, number: offset + 1, title: "第 \(offset + 1) \(product.aggregate.category.defaultUnit)")
+        }
+    }
+
+    var body: some View {
+        let choices = choices
+        let selected = choices.first { $0.id == selectedID }
+        NavigationStack {
+            Form {
+                if choices.isEmpty {
+                    Text("当前没有可减少的实物。")
+                } else {
+                    Section("选择要减少的一件") {
+                        ForEach(choices) { choice in
+                            Button { selectedID = choice.id } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(choice.title)
+                                        Text(choice.detail).font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if selectedID == choice.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                }
+                            }
+                            .accessibilityIdentifier("reduceChoice-\(choice.number)")
+                            .accessibilityAddTraits(selectedID == choice.id ? .isSelected : [])
+                        }
+                    }
+                    if let selected {
+                        Section {
+                            if selected.owned.item.lifecycleStatus == .inUse {
+                                Button(Action.finish.title) { confirm(.finish) }
+                            }
+                            Button(Action.trash.title, role: .destructive) { confirm(.trash) }
+                                .accessibilityIdentifier("requestMoveToTrash")
+                        }
+                    }
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .disabled(saving)
+            .navigationTitle("减少持有数量")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                        .disabled(saving)
+                        .accessibilityIdentifier("cancelItemReduction")
+                }
+            }
+            .alert(action.title, isPresented: $confirming, presenting: selected) { choice in
+                Button("取消", role: .cancel) {}
+                Button("确认" + action.title, role: action == .trash ? .destructive : nil) {
+                    let selectedAction = action
+                    Task { await save(choice, action: selectedAction) }
+                }
+            } message: { choice in
+                Text(choice.title + "。" + action.note)
+            }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private func confirm(_ action: Action) {
+        self.action = action
+        confirming = true
+    }
+
+    private func save(_ choice: Choice, action: Action) async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            if action == .finish {
+                let request = try LifecycleTransitionRequest(targetStatus: .finished, userConfirmed: true, today: InventoryModel.today())
+                try await model.transition(itemID: choice.id, request: request)
+            } else {
+                try await model.moveItemToTrash(itemID: choice.id)
+            }
+            dismiss()
+        } catch { failure = error.localizedDescription }
     }
 }
 

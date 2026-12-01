@@ -159,6 +159,26 @@ final class InventoryModel {
         catch { message = "已新增一件，刷新时出错。请重新打开妆匣。" }
     }
 
+    func removeBlankItem(from productID: String) async throws -> Bool {
+        let db = services.database
+        let id = try await Task.detached {
+            try GRDBTrashRepository(database: db).softDeleteNewestBlankProductItem(productId: productID)
+        }.value
+        guard id != nil else { return false }
+        do { try await reload() }
+        catch { message = "空白记录已移入回收站，刷新时出错。请重新打开妆匣。" }
+        return true
+    }
+
+    func moveItemToTrash(itemID: String) async throws {
+        let db = services.database
+        _ = try await Task.detached {
+            try GRDBTrashRepository(database: db).softDeleteProductItem(id: itemID)
+        }.value
+        do { try await reload() }
+        catch { message = "实物已移入回收站，刷新时出错。请重新打开妆匣。" }
+    }
+
     func updateLensBox(itemID: String, eyeSide: LensEyeSide, power: String, batchCode: String) async throws {
         let db = services.database
         try await Task.detached {

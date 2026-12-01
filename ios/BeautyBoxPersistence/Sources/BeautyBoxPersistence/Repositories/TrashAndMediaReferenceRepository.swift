@@ -28,6 +28,7 @@ public struct TrashPurgeSummary: Equatable, Sendable {
 /// 7 天本地回收站与媒体引用归零数据库契约（不执行真实磁盘文件删除，仅维护跨表引用计数与待清理队列）。
 public protocol TrashAndMediaReferenceRepository: Sendable {
     func softDeleteProductItem(id: String, nowISO: String, batchId: String?) throws -> String
+    func softDeleteNewestBlankProductItem(productId: String, nowISO: String) throws -> String?
     func softDeleteProduct(id: String, nowISO: String, batchId: String?) throws -> String
     func softDeleteLook(id: String, nowISO: String, batchId: String?) throws -> String
 
@@ -64,27 +65,62 @@ public final class GRDBTrashRepository: TrashAndMediaReferenceRepository, Sendab
         nowISO: String = BeautyBoxMigrator.utcNowISO8601(),
         batchId: String? = nil
     ) throws -> String {
-        let expiresAt = try BeautyBoxMigrator.addingDaysISO8601(nowISO, days: Self.trashRetentionDays)
-        let batch = batchId ?? "batch-\(UUID().uuidString.lowercased())"
-
-        return try database.write { db in
-            try db.execute(
-                sql: """
-                UPDATE product_items
-                SET deleted_at = ?, trash_expires_at = ?, trash_scope = 'direct',
-                    deleted_by_parent_id = NULL, delete_batch_id = ?, updated_at = ?
-                WHERE id = ? AND deleted_at IS NULL;
-                """,
-                arguments: [nowISO, expiresAt, batch, nowISO, id]
-            )
-            if db.changesCount != 1 {
-                if try ProductItemRecord.fetchOne(db, sql: "SELECT * FROM product_items WHERE id = ?;", arguments: [id]) != nil {
-                    throw PersistenceError.alreadyInTrash(entity: "product_items", id: id)
-                }
-                throw PersistenceError.recordNotFound(entity: "product_items", id: id)
-            }
-            return batch
+        try database.write { db in
+            try Self.moveItemToTrash(in: db, id: id, nowISO: nowISO, batchId: batchId)
         }
+    }
+
+    /// 快捷减量的判断与软删除共用事务，避免在选件之后写入的资料或引用被忽略。
+    public func softDeleteNewestBlankProductItem(
+        productId: String,
+        nowISO: String = BeautyBoxMigrator.utcNowISO8601()
+    ) throws -> String? {
+        try database.write { db in
+            let id = try String.fetchOne(db, sql: """
+                SELECT i.id FROM product_items i
+                JOIN products p ON p.id = i.product_id
+                WHERE i.product_id = ? AND p.deleted_at IS NULL AND p.archived_at IS NULL
+                  AND i.deleted_at IS NULL AND i.archived_at IS NULL AND i.lifecycle_status = 'unrecorded'
+                  AND i.acquire_channel IS NULL AND i.purchase_price_minor IS NULL AND i.purchase_date IS NULL
+                  AND i.remaining_percent IS NULL AND i.lifecycle_note IS NULL AND i.last_used_at IS NULL
+                  AND i.manufacture_date IS NULL AND i.unopened_shelf_months IS NULL
+                  AND i.packaging_exp_date IS NULL AND i.opened_date IS NULL AND i.pao_months IS NULL
+                  AND i.computed_expiry_date IS NULL AND i.confirmed_expiry_date IS NULL
+                  AND i.expiry_confirmed_at IS NULL AND i.confirmed_input_fingerprint IS NULL AND i.finished_at IS NULL
+                  AND i.lens_eye_side IS NULL AND i.lens_power IS NULL AND i.batch_code IS NULL
+                  AND i.migration_legacy_status IS NULL AND i.migration_review_status IS NULL AND i.migration_audit_json IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM look_product_items l WHERE l.product_item_id = i.id)
+                  AND NOT EXISTS (SELECT 1 FROM product_usage_logs u WHERE u.product_item_id = i.id)
+                  AND NOT EXISTS (SELECT 1 FROM routine_step_products s WHERE s.product_item_id = i.id)
+                  AND NOT EXISTS (SELECT 1 FROM routine_log_items r WHERE r.product_item_id = i.id)
+                ORDER BY i.created_at DESC, i.rowid DESC
+                LIMIT 1;
+                """, arguments: [productId])
+            guard let id else { return nil }
+            _ = try Self.moveItemToTrash(in: db, id: id, nowISO: nowISO, batchId: nil)
+            return id
+        }
+    }
+
+    private static func moveItemToTrash(in db: Database, id: String, nowISO: String, batchId: String?) throws -> String {
+        let expiresAt = try BeautyBoxMigrator.addingDaysISO8601(nowISO, days: trashRetentionDays)
+        let batch = batchId ?? "batch-\(UUID().uuidString.lowercased())"
+        try db.execute(
+            sql: """
+            UPDATE product_items
+            SET deleted_at = ?, trash_expires_at = ?, trash_scope = 'direct',
+                deleted_by_parent_id = NULL, delete_batch_id = ?, updated_at = ?
+            WHERE id = ? AND deleted_at IS NULL;
+            """,
+            arguments: [nowISO, expiresAt, batch, nowISO, id]
+        )
+        if db.changesCount != 1 {
+            if try ProductItemRecord.fetchOne(db, key: id) != nil {
+                throw PersistenceError.alreadyInTrash(entity: "product_items", id: id)
+            }
+            throw PersistenceError.recordNotFound(entity: "product_items", id: id)
+        }
+        return batch
     }
 
     public func softDeleteProduct(

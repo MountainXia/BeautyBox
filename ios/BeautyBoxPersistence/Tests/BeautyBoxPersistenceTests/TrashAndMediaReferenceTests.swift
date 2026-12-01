@@ -8,6 +8,70 @@ import Testing
 struct TrashAndMediaReferenceTests {
     private let d = { (iso: String) -> PureDate in try! PureDate(isoString: iso) }
 
+    @Test("快捷减量只移动最新的空白实物，保护既有资料与历史关联")
+    func quickReductionOnlyMovesNewestBlankItem() throws {
+        let migrations = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [migrations])
+        let products = GRDBProductRepository(database: db)
+        let items = GRDBProductItemRepository(database: db)
+        let looks = GRDBLookRepository(database: db)
+        let trash = GRDBTrashRepository(database: db)
+        let today = d("2026-11-27")
+        let product = try products.createProduct(CreateProductInput(id: "p-reduce", categoryId: "cat-seed-l3_mk_lip_stick"))
+        let id = product.product.id
+        let zero = try MoneyCalculator.parse(decimalString: "0", currencyCode: "CNY")
+        let fixtures = try [
+            ProductItem(id: "blank-first", productId: id),
+            ProductItem(id: "blank-last", productId: id),
+            ProductItem(id: "dated", productId: id, manufactureDate: today),
+            ProductItem(id: "priced-zero", productId: id, purchasePrice: zero),
+            ProductItem(id: "used", productId: id, lifecycleStatus: .inUse, openedDate: today),
+            ProductItem(id: "look-linked", productId: id),
+            ProductItem(id: "usage-linked", productId: id),
+            ProductItem(id: "routine-step-linked", productId: id),
+            ProductItem(id: "routine-log-linked", productId: id)
+        ]
+        let now = "2026-11-27T10:00:00Z"
+        let original = try items.createItemsBatch(
+            fixtures.map { CreateProductItemInput(item: $0) }, today: today, nowISO: now
+        )
+        let look = try looks.createLook(CreateLookInput(
+            id: "look-reduce", name: "测试妆容", lookDate: today, linkedItems: [LookItemLinkInput(productItemId: "look-linked")]
+        ))
+        try db.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO product_usage_logs (id, product_item_id, used_at, created_at, updated_at)
+                VALUES ('test-usage', 'usage-linked', ?, ?, ?);
+                """, arguments: [now, now, now])
+            try conn.execute(sql: """
+                INSERT INTO routines (id, name, period_type, created_at, updated_at)
+                VALUES ('test-routine', '测试日常', 'morning', ?, ?);
+                INSERT INTO routine_steps (id, routine_id, name, created_at, updated_at)
+                VALUES ('test-step', 'test-routine', '测试步骤', ?, ?);
+                INSERT INTO routine_step_products (id, routine_step_id, product_item_id, product_name_snapshot)
+                VALUES ('test-step-product', 'test-step', 'routine-step-linked', '测试产品');
+                INSERT INTO routine_logs (id, routine_id, performed_at)
+                VALUES ('test-routine-log', 'test-routine', ?);
+                INSERT INTO routine_log_items (id, routine_log_id, product_item_id, product_name_snapshot)
+                VALUES ('test-log-product', 'test-routine-log', 'routine-log-linked', '测试产品');
+                """, arguments: [now, now, now, now, now])
+        }
+
+        #expect(try trash.softDeleteNewestBlankProductItem(productId: id, nowISO: now) == "blank-last")
+        let moved = try #require(try items.fetchItem(id: "blank-last"))
+        #expect(moved.trashScope == "direct")
+        #expect(moved.trashExpiresAt == "2026-12-04T10:00:00Z")
+        #expect(try trash.softDeleteNewestBlankProductItem(productId: id, nowISO: now) == "blank-first")
+        #expect(try trash.softDeleteNewestBlankProductItem(productId: id, nowISO: now) == nil)
+        #expect(try items.listItems(productId: id) == Array(original.dropFirst(2)))
+        #expect(try products.fetchProduct(id: id)?.activeItemCount == 7)
+
+        _ = try trash.softDeleteProductItem(id: "look-linked", nowISO: now)
+        #expect(try looks.fetchLook(id: look.look.id)?.linkedItems == look.linkedItems)
+        try trash.restoreProductItem(id: "look-linked", restoreTrashedParent: false, nowISO: now)
+        #expect(try items.fetchItem(id: "look-linked")?.deletedAt == nil)
+    }
+
     @Test("父子删除批次隔离、原UUID恢复不合并、孤儿恢复拦截与7天到期边界")
     func trashBatchIsolationUuidPreservationAndExpiryBoundary() throws {
         let (dir, dbPath) = try TestSupport.makeTempSQLitePath(prefix: "trash_isolation")
