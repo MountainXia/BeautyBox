@@ -318,6 +318,19 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 小时"].waitForExistence(timeout: 10))
     }
 
+    func testDataToolsAvailableWithoutConfiguredMembership() {
+        app.tabBars.buttons["我的"].tap()
+        tapInventoryButton("openMembership")
+        XCTAssertTrue(app.staticTexts["membershipUnconfigured"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["恢复购买"].exists)
+        app.navigationBars["会员"].buttons.firstMatch.tap()
+        tapInventoryButton("openDataTools")
+        XCTAssertTrue(app.navigationBars["备份、恢复与导出"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["makeLocalBackup"].exists)
+        XCTAssertTrue(app.buttons["importLocalBackup"].exists)
+        XCTAssertFalse(app.buttons["makeCloudBackup"].exists)
+    }
+
     func testDailyRecordsAndUnifiedTrash() {
         let name = "Test-Daily-" + String(UUID().uuidString.prefix(8))
         app.tabBars.buttons["妆匣"].tap()

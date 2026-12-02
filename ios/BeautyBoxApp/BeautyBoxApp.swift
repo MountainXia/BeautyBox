@@ -3,6 +3,8 @@ import BeautyBoxPersistence
 
 @main
 struct BeautyBoxApp: App {
+    @State private var entitlement = EntitlementService()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: InventoryModel?
     @State private var failure: String?
     @State private var attempt = 0
@@ -23,6 +25,11 @@ struct BeautyBoxApp: App {
                 } else {
                     ProgressView("正在打开妆匣")
                 }
+            }
+            .environment(entitlement)
+            .task { await entitlement.observeTransactions() }
+            .task(id: scenePhase) {
+                if scenePhase == .active { await entitlement.refresh() }
             }
             .task(id: attempt) {
                 guard model == nil else { return }

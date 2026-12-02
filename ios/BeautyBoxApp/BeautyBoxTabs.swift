@@ -78,6 +78,12 @@ struct BeautyBoxTabs: View {
                         Label("备份、恢复与导出", systemImage: "externaldrive")
                     }
                     .accessibilityIdentifier("openDataTools")
+                    NavigationLink {
+                        MembershipView()
+                    } label: {
+                        Label("会员", systemImage: "star")
+                    }
+                    .accessibilityIdentifier("openMembership")
                 }.navigationTitle("我的")
             }.tabItem { Label("我的", systemImage: "person") }
         }
