@@ -3,7 +3,7 @@ import Foundation
 /// Owns only app-created temporary transfer folders, never user-selected destinations.
 public struct TemporaryTransferFiles: Sendable {
     private let root: URL
-    private let manager = FileManager.default
+    private var manager: FileManager { .default }
 
     public init(in temporaryDirectory: URL) {
         root = temporaryDirectory.appendingPathComponent("BeautyBoxTransfers", isDirectory: true)
