@@ -485,7 +485,7 @@ final class InventoryJourneyTests: XCTestCase {
         if !menu.isHittable { app.swipeDown() }
         XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 15))
         menu.tap()
-        let action = app.descendants(matching: .any).matching(
+        let action = app.buttons.matching(
             NSPredicate(format: "identifier == %@ OR label == %@", "lifecycle-" + state, label)
         ).firstMatch
         if !action.isHittable { app.swipeUp() }
@@ -504,7 +504,7 @@ final class InventoryJourneyTests: XCTestCase {
             pao.typeText(paoMonths)
         }
         let button = app.buttons[cancel ? "cancelLifecycle" : "confirmLifecycle"]
-        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        XCTAssertTrue(button.waitForExistence(timeout: 15), "未弹出「\(label)」确认页。当前导航：\(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
         button.tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 15))
     }
