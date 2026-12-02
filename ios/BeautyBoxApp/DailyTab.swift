@@ -169,10 +169,10 @@ struct DailyItemOption: Identifiable, Sendable {
     let isLens: Bool
 
     static func options(from entries: [InventoryEntry]) -> [Self] {
-        entries.flatMap { entry in
+        entries.flatMap { entry -> [Self] in
             let unit = entry.aggregate.category.defaultUnit
             let isLens = entry.aggregate.product.category.isLensCategory
-            return entry.items.enumerated().compactMap { index, owned in
+            return entry.items.enumerated().compactMap { index, owned -> Self? in
                 guard owned.record.archivedAt == nil, owned.item.lifecycleStatus.countsAsActiveOwned else { return nil }
                 let label = [entry.name, "第 \(index + 1) \(unit)", owned.item.lensEyeSide?.displayName, owned.item.lensPower]
                     .compactMap { $0 }.joined(separator: " · ")

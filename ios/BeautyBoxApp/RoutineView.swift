@@ -105,7 +105,10 @@ private struct RoutineEditor: View {
                             LabeledContent("关联实物", value: step.itemIDs.isEmpty ? "选填" : "\(step.itemIDs.count) 件")
                         }
                         if steps.count > 1 {
-                            Button("移除这一步", role: .destructive) { steps.removeAll { $0.id == step.id } }
+                            Button("移除这一步", role: .destructive) {
+                                let id = step.id
+                                steps.removeAll { $0.id == id }
+                            }
                         }
                     }
                     Button("添加步骤", systemImage: "plus") { steps.append(Step()) }
