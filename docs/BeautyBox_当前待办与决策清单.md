@@ -77,6 +77,16 @@ Xcode 曾同时请求 x86_64 与 arm64，而 Swift Package 产物只有 arm64。
 
 人工验收顺序为签名安装后在「我的 → 备份、恢复与导出」导出测试资料，修改一条测试记录后，从备份恢复并彻底关闭后重开，核对照片和记录，再切回本机安全点。在同页验证 iCloud Drive 开关、提示和通过「文件」保存。在妆容详情生成白名单分享图片并检查预览。会员配置获批后用 StoreKit 测试环境验证待处理、恢复、退款和订阅到期，并再次确认已有资料可访问、备份、恢复和导出。
 
+### V3-18 真机联调准备 · 2026-12-02
+
+基线 `8855f01`，Codex 在 `codex/native-core` 提交 `bd951ae`。产品封面、妆容主照与细节照、持妆及肌肤日记均接入系统相机。相机权限仅在用户主动拍照时申请，拒绝后仍可选相册照片。接受的照片沿用 MediaStore 私有存储。
+
+标准 GitHub 工作流由提交标记 `[device-test]` 同时启动 Linux 回归、iPhone 模拟器和 `iphoneos` Release 打包。打包检查 arm64、iPhone 平台、冻结 V1 SQL、相机用途说明、空商品及免费额度配置和 IPA 完整性。未签名试用包包含 `BeautyBox-unsigned.ipa` 和 `SHA256SUMS.txt`，最低 iOS 17.0，由使用者在下载后签名并授权测试设备。产物保留至 2026-12-16 06:31 UTC。[下载页](https://github.com/MountainXia/BeautyBox/actions/runs/46824890435#artifacts) · [IPA 产物](https://github.com/MountainXia/BeautyBox/actions/runs/46824890435/artifacts/15577586024)
+
+首轮模拟器初始化测试相册耗时 13 分钟，触及 40 分钟作业总限时，设备包和 Linux 回归已通过。`e1d7b04` 仅将模拟器总限时调整为 55 分钟；第二轮标准 CI 通过 Linux 76 项、Xcode 编译、6 项模拟器测试及数据目录备份排除标记读回。两次提交的 iOS 源码和数据库资源一致。模拟器标记读回已核验，iPhone 整机备份行为待真机校验。[标准 CI 复跑](https://github.com/MountainXia/BeautyBox/actions/runs/46830450659)
+
+真机验收使用测试记录。先检查飞行模式下新增、编辑、相机同意或拒绝后处理、相册导入、退出重开读回。随后核对本地备份恢复、iCloud Drive 手动保存及系统整机备份排除。商店购买、退款和订阅到期使用另行配置的 StoreKit 测试环境。此批次无 SQLite 迁移。
+
 ### 网页到原生对应
 
 冻结 PRD/原型已定义下列体验，正式验收仍以 PRD 为准。集成提交的 Linux 回归验证了 Core 与数据库，原生列涉及的界面和设备能力均需 Mac/Xcode 实测。
