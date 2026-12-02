@@ -16,6 +16,7 @@ let package = Package(
     dependencies: [
         .package(path: "../BeautyBoxCore"),
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0"),
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.20"),
     ],
     targets: [
         .target(
@@ -23,6 +24,7 @@ let package = Package(
             dependencies: [
                 .product(name: "BeautyBoxCore", package: "BeautyBoxCore"),
                 .product(name: "GRDB", package: "GRDB.swift"),
+                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
             ]
         ),
         .testTarget(

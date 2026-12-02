@@ -35,6 +35,7 @@ struct BeautyBoxApp: App {
                     try await inventory.reload()
                     model = inventory
                     await inventory.maintainTrash()
+                    if let notice = services.restoreNotice { inventory.message = notice }
                 } catch {
                     failure = error.localizedDescription
                 }
@@ -46,6 +47,10 @@ struct BeautyBoxApp: App {
 struct AppStorageServices: Sendable {
     let database: BeautyBoxDatabase
     let media: ProductMediaStore
+    let backup: BackupService
+    let activation: BackupActivation
+    let migrations: [SQLMigrationStep]
+    let restoreNotice: String?
 
     static func open() throws -> Self {
         let fm = FileManager.default
@@ -57,28 +62,14 @@ struct AppStorageServices: Sendable {
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
         guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
-        let databaseURL = directory.appendingPathComponent("BeautyBox.sqlite")
-        let mediaURL = directory.appendingPathComponent("Media", isDirectory: true)
-        if !fm.fileExists(atPath: databaseURL.path) {
-            do {
-                let existingMedia = try fm.contentsOfDirectory(atPath: mediaURL.path)
-                if !existingMedia.isEmpty { throw AppStorageError.missingDatabase }
-            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-                // A fresh install has neither a database nor a media directory.
-            }
-        }
-        let database = try BeautyBoxDatabase.openV1(atPath: databaseURL.path,
-                                                     databaseDirectory: resources)
+        let migrations = [try SQLMigrationLoader.loadV1Migration(databaseDirectory: resources)]
+        let activation = BackupActivation(root: directory)
+        let (database, activeDirectory, notice) = try activation.open(migrations: migrations)
+        let mediaURL = activeDirectory.appendingPathComponent("Media", isDirectory: true)
         let media = ProductMediaStore(database: database, directory: mediaURL)
-        return Self(database: database, media: media)
-    }
-}
-
-
-private enum AppStorageError: LocalizedError {
-    case missingDatabase
-
-    var errorDescription: String? {
-        "本机数据库缺失，照片已保留。请恢复数据库后重试。"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
+        return Self(database: database, media: media,
+                    backup: BackupService(database: database, mediaDirectory: mediaURL, appVersion: version),
+                    activation: activation, migrations: migrations, restoreNotice: notice)
     }
 }

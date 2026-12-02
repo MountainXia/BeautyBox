@@ -72,6 +72,12 @@ struct BeautyBoxTabs: View {
                         Label("7 天回收站", systemImage: "trash")
                     }
                     .accessibilityIdentifier("openTrashCenter")
+                    NavigationLink {
+                        DataToolsView(services: model.services)
+                    } label: {
+                        Label("备份、恢复与导出", systemImage: "externaldrive")
+                    }
+                    .accessibilityIdentifier("openDataTools")
                 }.navigationTitle("我的")
             }.tabItem { Label("我的", systemImage: "person") }
         }
