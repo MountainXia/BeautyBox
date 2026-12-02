@@ -24,7 +24,8 @@ jobs:
   simulator:
     if: (github.event_name == 'push' && github.event.repository.private == false) || inputs.simulator
     runs-on: macos-26
-    timeout-minutes: 40
+    # The hosted simulator can take several minutes to import its first photo.
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
