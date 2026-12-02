@@ -96,6 +96,44 @@ struct BackupTests {
         try await fixture.checkOriginal()
     }
 
+    @Test func repeatedRestorePreservesTheLatestSafetyPointAndEarlierDatasets() async throws {
+        let (root, _) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = try await fixture(in: root)
+        let activation = fixture.activation
+        let versions = root.appendingPathComponent("Datasets")
+        let first = try activation.prepare(fixture.backup, migrations: fixture.migrations)
+        try activation.schedule(first)
+        let afterFirst = try activation.open(migrations: fixture.migrations)
+        #expect(afterFirst.directory.lastPathComponent == first.generation)
+        let repo = GRDBProductRepository(database: afterFirst.database)
+        _ = try repo.updateProduct(id: "sample", input: .init(
+            categoryId: "cat-seed-l3_mk_lip_stick", editedName: "第一次恢复后编辑"
+        ))
+
+        let second = try activation.prepare(fixture.backup, migrations: fixture.migrations)
+        let abandoned = try activation.prepare(fixture.backup, migrations: fixture.migrations)
+        try activation.schedule(second)
+        let afterSecond = try activation.open(migrations: fixture.migrations)
+        #expect(afterSecond.directory.lastPathComponent == second.generation)
+
+        // Simulate termination after the durable selection write and before pending-marker cleanup.
+        try activation.schedule(second)
+        let resumed = try activation.open(migrations: fixture.migrations)
+        #expect(resumed.directory == afterSecond.directory)
+        try activation.scheduleSafetyPoint()
+        let rolledBack = try activation.open(migrations: fixture.migrations)
+        #expect(rolledBack.directory == afterFirst.directory)
+        #expect(try GRDBProductRepository(database: rolledBack.database).fetchProduct(id: "sample")?.product.name == "第一次恢复后编辑")
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("BeautyBox.sqlite").path))
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: versions.path)) ==
+                [first.generation, second.generation, abandoned.generation])
+        try activation.discard(first)
+        try activation.discard(second)
+        #expect(FileManager.default.fileExists(atPath: afterFirst.directory.path))
+        #expect(FileManager.default.fileExists(atPath: afterSecond.directory.path))
+    }
+
     @Test func snapshotRestoresWithoutOverwritingOriginalAndExports() async throws {
         let (directory, _) = try TestSupport.makeTempSQLitePath()
         defer { try? FileManager.default.removeItem(at: directory) }
