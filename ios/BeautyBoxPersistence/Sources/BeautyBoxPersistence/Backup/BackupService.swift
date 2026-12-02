@@ -112,6 +112,13 @@ public struct BackupService: Sendable {
     /// Validates the archive in a new private directory. The active database is never opened for writing.
     public static func prepareRestore(from archiveURL: URL, to directory: URL,
                                       migrations: [SQLMigrationStep]) throws -> BackupManifest {
+        return try prepareRestore(from: archiveURL, to: directory, migrations: migrations) { directory in
+            try directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity.map(Int64.init)
+        }
+    }
+
+    static func prepareRestore(from archiveURL: URL, to directory: URL, migrations: [SQLMigrationStep],
+                               availableCapacity: (URL) throws -> Int64?) throws -> BackupManifest {
         let manager = FileManager.default
         do {
             _ = try manager.attributesOfItem(atPath: directory.path)
@@ -146,8 +153,9 @@ public struct BackupService: Sendable {
             return try add(total, size)
         }
         guard total == manifest.totalBytes, payloads.count - 1 == manifest.mediaCount else { throw BackupError.invalidArchive }
-        let free = try directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
-        if let free, try add(total, 4 * 1024 * 1024) > Int64(free) { throw BackupError.insufficientSpace }
+        if let free = try availableCapacity(directory), try add(total, 4 * 1024 * 1024) > free {
+            throw BackupError.insufficientSpace
+        }
 
         let media = directory.appendingPathComponent("Media")
         try manager.createDirectory(at: media, withIntermediateDirectories: false)
@@ -252,6 +260,12 @@ public struct BackupService: Sendable {
         try String.fetchAll(db, sql: thumbnails
             ? "SELECT relative_path FROM media_assets UNION SELECT thumbnail_path FROM media_assets WHERE thumbnail_path IS NOT NULL ORDER BY 1;"
             : "SELECT DISTINCT relative_path FROM media_assets ORDER BY 1;")
+    }
+
+    static func verifyRegisteredMedia(in db: Database, directory: URL) throws {
+        for path in try mediaPaths(in: db, thumbnails: true) {
+            _ = try checkedMediaURL(path, from: directory)
+        }
     }
 
     private static func copyMedia(paths: [String], from source: URL, to target: URL) throws {

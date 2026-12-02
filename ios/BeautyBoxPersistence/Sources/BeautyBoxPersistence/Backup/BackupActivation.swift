@@ -49,8 +49,15 @@ public struct BackupActivation: Sendable {
 
     /// Called before the app opens its active SQLite connection, so no running writer is redirected.
     public func open(migrations: [SQLMigrationStep]) throws -> (database: BeautyBoxDatabase, directory: URL, notice: String?) {
-        var current = try selection()
-        if let incoming = try pendingGeneration(), incoming != current.active {
+        let current = try selection()
+        let incoming: String?
+        do {
+            incoming = try pendingGeneration()
+        } catch {
+            try? FileManager.default.removeItem(at: pendingURL)
+            return try reopen(current.active, migrations: migrations, notice: "无法读取待恢复记录，仍在使用原数据。")
+        }
+        if let incoming, incoming != current.active {
             do {
                 let directory = try dataset(incoming)
                 let sqlite = directory.appendingPathComponent("BeautyBox.sqlite")
@@ -61,22 +68,25 @@ public struct BackupActivation: Sendable {
                 try candidate.read { db in
                     guard try String.fetchAll(db, sql: "PRAGMA integrity_check") == ["ok"],
                           try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") == nil else { throw BackupError.invalidDatabase }
+                    try BackupService.verifyRegisteredMedia(in: db, directory: directory.appendingPathComponent("Media"))
                 }
-                current = Selection(active: incoming, previous: current.active)
-                try JSONEncoder().encode(current).write(to: stateURL, options: .atomic)
+                let next = Selection(active: incoming, previous: current.active)
+                try JSONEncoder().encode(next).write(to: stateURL, options: .atomic)
                 try? FileManager.default.removeItem(at: pendingURL)
                 return (candidate, directory, "已恢复备份，原数据已保留为本机安全点。")
             } catch {
                 try? FileManager.default.removeItem(at: pendingURL)
-                let active = try selection().active
-                let directory = try dataset(active)
-                return (try openActive(at: directory, migrations: migrations), directory,
-                        "备份未能启用，仍在使用恢复前的数据。")
+                return try reopen(current.active, migrations: migrations, notice: "备份未能启用，仍在使用恢复前的数据。")
             }
         }
         try? FileManager.default.removeItem(at: pendingURL)
-        let directory = try dataset(current.active)
-        return (try openActive(at: directory, migrations: migrations), directory, nil)
+        return try reopen(current.active, migrations: migrations, notice: nil)
+    }
+
+    private func reopen(_ generation: String, migrations: [SQLMigrationStep], notice: String?) throws
+        -> (database: BeautyBoxDatabase, directory: URL, notice: String?) {
+        let directory = try dataset(generation)
+        return (try openActive(at: directory, migrations: migrations), directory, notice)
     }
 
     private func openActive(at directory: URL, migrations: [SQLMigrationStep]) throws -> BeautyBoxDatabase {

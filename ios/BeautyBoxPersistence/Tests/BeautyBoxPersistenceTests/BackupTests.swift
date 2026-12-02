@@ -1,9 +1,101 @@
 import Foundation
 import BeautyBoxCore
 import Testing
+import ZIPFoundation
 @testable import BeautyBoxPersistence
 
 struct BackupTests {
+    private struct Fixture {
+        let root: URL
+        let activation: BackupActivation
+        let migrations: [SQLMigrationStep]
+        let backup: URL
+
+        func checkOriginal() async throws {
+            let current = try activation.open(migrations: migrations)
+            #expect(current.directory == root)
+            let repo = GRDBProductRepository(database: current.database)
+            #expect(try repo.fetchProduct(id: "sample")?.product.name == "现场记录")
+            let media = ProductMediaStore(database: current.database, directory: root.appendingPathComponent("Media"))
+            let photo = try #require(try await media.coverURL(productId: "sample", thumbnail: false))
+            #expect(try Data(contentsOf: photo) == Data([1, 2]))
+        }
+    }
+
+    private func fixture(in root: URL) async throws -> Fixture {
+        let v1 = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        let activation = BackupActivation(root: root)
+        let db = try activation.open(migrations: [v1]).database
+        let repo = GRDBProductRepository(database: db)
+        let category = "cat-seed-l3_mk_lip_stick"
+        _ = try repo.createProduct(.init(id: "sample", categoryId: category, editedName: "备份记录"))
+        let mediaDirectory = root.appendingPathComponent("Media")
+        let media = ProductMediaStore(database: db, directory: mediaDirectory)
+        try await media.installCover(productId: "sample", original: Data([1, 2]), thumbnail: Data([3]))
+        let backup = root.appendingPathComponent("fixture.beautyboxbackup")
+        _ = try BackupService(database: db, mediaDirectory: mediaDirectory, appVersion: "1").create(at: backup)
+        _ = try repo.updateProduct(id: "sample", input: .init(categoryId: category, editedName: "现场记录"))
+        return Fixture(root: root, activation: activation, migrations: [v1], backup: backup)
+    }
+
+    @Test(arguments: ["missing-photo", "corrupt-photo"])
+    func rejectsDamagedArchiveWithoutChangingLiveData(damage: String) async throws {
+        let (root, _) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = try await fixture(in: root)
+        let archive = try Archive(url: fixture.backup, accessMode: .update)
+        let photo = try #require(archive.first { $0.path.hasPrefix("Media/") })
+        try archive.remove(photo)
+        if damage == "corrupt-photo" {
+            let corrupt = Data(repeating: 0, count: Int(photo.uncompressedSize))
+            try archive.addEntry(with: photo.path, type: .file, uncompressedSize: Int64(corrupt.count)) { offset, size in
+                corrupt.subdata(in: Int(offset)..<(Int(offset) + size))
+            }
+        }
+        #expect(throws: BackupError.invalidArchive) {
+            _ = try fixture.activation.prepare(fixture.backup, migrations: fixture.migrations)
+        }
+        let staged = root.appendingPathComponent("Datasets")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: staged.path).isEmpty)
+        try await fixture.checkOriginal()
+    }
+
+    @Test func rejectsRestoreWhenCapacityIsInsufficient() async throws {
+        let (root, _) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = try await fixture(in: root)
+        let stage = root.appendingPathComponent("stage")
+        #expect(throws: BackupError.insufficientSpace) {
+            _ = try BackupService.prepareRestore(from: fixture.backup, to: stage, migrations: fixture.migrations) { _ in 1 }
+        }
+        #expect(!FileManager.default.fileExists(atPath: stage.path))
+        try await fixture.checkOriginal()
+    }
+
+    @Test(arguments: ["damaged-marker", "missing-media", "missing-database"])
+    func interruptedRestoreReopensLiveData(damage: String) async throws {
+        let (root, _) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixture = try await fixture(in: root)
+        let staged = try fixture.activation.prepare(fixture.backup, migrations: fixture.migrations)
+        try fixture.activation.schedule(staged)
+        let marker = root.appendingPathComponent("pending-restore.json")
+        let candidate = root.appendingPathComponent("Datasets").appendingPathComponent(staged.generation)
+        switch damage {
+        case "damaged-marker":
+            try Data("{".utf8).write(to: marker)
+        case "missing-media":
+            try FileManager.default.removeItem(at: candidate.appendingPathComponent("Media"))
+        default:
+            try FileManager.default.removeItem(at: candidate.appendingPathComponent("BeautyBox.sqlite"))
+        }
+        let fellBack = try fixture.activation.open(migrations: fixture.migrations)
+        #expect(fellBack.notice != nil)
+        #expect(fellBack.directory == root)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        try await fixture.checkOriginal()
+    }
+
     @Test func snapshotRestoresWithoutOverwritingOriginalAndExports() async throws {
         let (directory, _) = try TestSupport.makeTempSQLitePath()
         defer { try? FileManager.default.removeItem(at: directory) }
