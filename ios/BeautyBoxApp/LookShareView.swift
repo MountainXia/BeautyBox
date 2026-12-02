@@ -41,6 +41,7 @@ struct LookShareView: View {
                 field("妆容日期", .date)
                 field("风格和场景", .styleAndScene)
                 field(kind == .wear ? "持妆评分" : "整体自评", .rating)
+                if kind == .wear { field("完妆后经过时间", .wearTime) }
                 field("产品品牌、名称与色号", .products)
                 field(kind == .wear ? "持妆照片" : "妆容主照", .photo)
             }
@@ -104,12 +105,10 @@ struct LookShareView: View {
                 let renderer = ImageRenderer(content: RenderedLookShareCard(card: model, photo: photo))
                 renderer.scale = 1.5
                 guard let rendered = renderer.uiImage, let png = rendered.pngData() else { throw ShareImageError.renderFailed }
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-                let url = folder.appendingPathComponent("BeautyBox-Share.png")
+                let url = try services.transfers.createFileURL(named: "BeautyBox-Share.png")
                 do { try png.write(to: url, options: .atomic) }
                 catch {
-                    try? FileManager.default.removeItem(at: folder)
+                    try? services.transfers.discardFile(at: url)
                     throw error
                 }
                 file = url
@@ -119,7 +118,7 @@ struct LookShareView: View {
     }
 
     private func clearImage() {
-        if let file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        if let file { try? services.transfers.discardFile(at: file) }
         file = nil
         image = nil
     }

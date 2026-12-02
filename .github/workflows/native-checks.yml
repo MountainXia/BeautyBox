@@ -114,6 +114,16 @@ jobs:
           }
           print("Simulator BeautyBox data root has the backup exclusion flag.")
           SWIFT
+      - name: Verify no temporary share or export files remain after simulator tests
+        env:
+          DEVICE_ID: ${{ steps.device.outputs.id }}
+        run: |
+          container=$(xcrun simctl get_app_container "$DEVICE_ID" app.beautybox.native data)
+          transfers="$container/tmp/BeautyBoxTransfers"
+          if [[ ! -d "$transfers" || -n "$(find "$transfers" -mindepth 1 -print -quit)" ]]; then
+            echo "::error::Expected the simulator's BeautyBox transfer directory to exist and be empty"
+            exit 1
+          fi
       - name: Export the two requested simulator screenshots
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[native-preview]')
         run: |

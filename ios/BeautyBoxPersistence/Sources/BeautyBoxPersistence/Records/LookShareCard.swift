@@ -21,6 +21,7 @@ public struct LookShareFields: OptionSet, Equatable, Sendable {
     public static let rating = Self(rawValue: 1 << 3)
     public static let products = Self(rawValue: 1 << 4)
     public static let photo = Self(rawValue: 1 << 5)
+    public static let wearTime = Self(rawValue: 1 << 6)
 }
 
 public struct LookShareCard: Encodable, Sendable {
@@ -47,7 +48,7 @@ public struct LookShareCard: Encodable, Sendable {
         style = fields.contains(.styleAndScene) ? entry.look.style : nil
         scene = fields.contains(.styleAndScene) ? entry.look.scene : nil
         rating = fields.contains(.rating) ? (kind == .wear ? wear?.rating : entry.look.selfRating) : nil
-        if kind == .wear, let wear {
+        if kind == .wear, fields.contains(.wearTime), let wear {
             wearTime = wear.timepoint == .custom ? "\(wear.minutes) 分钟" : wear.timepoint.title
         } else {
             wearTime = nil

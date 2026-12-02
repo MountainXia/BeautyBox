@@ -9,6 +9,7 @@ struct DataToolsView: View {
     @State private var confirmation: RestoreConfirmation?
     @State private var exportedFile: URL?
     @State private var busy = false
+    @State private var visible = false
     @State private var restoreScheduled = false
     @State private var safetyAvailable = false
     @State private var message: String?
@@ -50,6 +51,8 @@ struct DataToolsView: View {
         }
         .disabled(busy)
         .navigationTitle("备份、恢复与导出")
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
         .task { safetyAvailable = (try? services.activation.hasSafetyPoint()) ?? false }
         .sheet(item: $picker, onDismiss: cleanTemporaryFile) { request in
             DataFilePicker(request: request) { url in
@@ -106,29 +109,32 @@ struct DataToolsView: View {
         busy = true
         message = nil
         let service = services.backup
+        let transfers = services.transfers
         Task {
             defer { busy = false }
             do {
                 let file = try await Task.detached {
-                    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                    let name: String
+                    switch format {
+                    case .none: name = "BeautyBox.beautyboxbackup"
+                    case .json: name = "BeautyBox.json"
+                    case .csvZIP: name = "BeautyBox-CSV.zip"
+                    case .photoZIP: name = "BeautyBox-Photos.zip"
+                    }
+                    let output = try transfers.createFileURL(named: name)
                     do {
-                        let name: String
-                        switch format {
-                        case .none: name = "BeautyBox.beautyboxbackup"
-                        case .json: name = "BeautyBox.json"
-                        case .csvZIP: name = "BeautyBox-CSV.zip"
-                        case .photoZIP: name = "BeautyBox-Photos.zip"
-                        }
-                        let output = folder.appendingPathComponent(name)
                         if let format { try service.export(format, to: output) }
                         else { _ = try service.create(at: output) }
                         return output
                     } catch {
-                        try? FileManager.default.removeItem(at: folder)
+                        try? transfers.discardFile(at: output)
                         throw error
                     }
                 }.value
+                guard visible else {
+                    try? transfers.discardFile(at: file)
+                    return
+                }
                 exportedFile = file
                 picker = .save(file)
             } catch { message = error.localizedDescription }
@@ -137,7 +143,7 @@ struct DataToolsView: View {
 
     private func cleanTemporaryFile() {
         if let file = exportedFile {
-            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            try? services.transfers.discardFile(at: file)
             exportedFile = nil
         }
     }

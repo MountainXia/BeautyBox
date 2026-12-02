@@ -1,6 +1,6 @@
 import Foundation
 import BeautyBoxCore
-import BeautyBoxPersistence
+@testable import BeautyBoxPersistence
 import GRDB
 import Testing
 
@@ -37,6 +37,21 @@ struct LookSnapshotTests {
         #expect(hidden.date == nil)
         #expect(hidden.rating == nil)
         #expect(hidden.products.isEmpty)
+        try db.write { connection in
+            try GRDBWearReviewRepository.insert(
+                .init(lookID: entry.look.id, capturedAt: Date(timeIntervalSince1970: 0), timepoint: .custom,
+                      customMinutes: 123, rating: 3, notes: "PRIVATE WEAR NOTE"),
+                assetID: nil, in: connection, now: "2026-11-27T10:00:00Z"
+            )
+        }
+        let wear = try #require(GRDBWearReviewRepository(database: db).list(lookID: entry.look.id).first)
+        let wearHidden = LookShareCard(entry: entry, kind: .wear, fields: [.name], wear: wear)
+        #expect(wearHidden.wearTime == nil)
+        #expect(wearHidden.rating == nil)
+        let wearSelected = LookShareCard(entry: entry, kind: .wear, fields: [.wearTime, .rating], wear: wear)
+        #expect(wearSelected.wearTime == "123 分钟")
+        #expect(wearSelected.rating == 3)
+        #expect(!String(decoding: try JSONEncoder().encode(wearSelected), as: UTF8.self).contains("PRIVATE"))
     }
 
     @Test("妆容基本信息编辑保留主照、细节照、耗时和历史实物快照")

@@ -339,6 +339,20 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["makeLocalBackup"].exists)
         XCTAssertTrue(app.buttons["importLocalBackup"].exists)
         XCTAssertFalse(app.buttons["makeCloudBackup"].exists)
+        let cloudToggle = app.switches["enableCloudBackup"]
+        let confirmation = app.alerts["启用 iCloud Drive 备份入口？"]
+        XCTAssertTrue(cloudToggle.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        cloudToggle.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 15))
+        confirmation.buttons["取消"].tap()
+        XCTAssertFalse(app.buttons["makeCloudBackup"].exists)
+        cloudToggle.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 15))
+        confirmation.buttons["启用"].tap()
+        XCTAssertTrue(app.buttons["makeCloudBackup"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["备份、恢复与导出"].exists)
+        cloudToggle.tap()
+        XCTAssertTrue(app.buttons["makeCloudBackup"].waitForNonExistence(timeout: 10))
     }
 
     func testDailyRecordsAndUnifiedTrash() {

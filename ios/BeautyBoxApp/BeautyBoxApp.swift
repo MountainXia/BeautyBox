@@ -56,6 +56,7 @@ struct AppStorageServices: Sendable {
     let media: ProductMediaStore
     let backup: BackupService
     let activation: BackupActivation
+    let transfers: TemporaryTransferFiles
     let migrations: [SQLMigrationStep]
     let restoreNotice: String?
 
@@ -72,11 +73,13 @@ struct AppStorageServices: Sendable {
         let migrations = [try SQLMigrationLoader.loadV1Migration(databaseDirectory: resources)]
         let activation = BackupActivation(root: directory)
         let (database, activeDirectory, notice) = try activation.open(migrations: migrations)
+        let transfers = TemporaryTransferFiles(in: fm.temporaryDirectory)
+        try? transfers.discardAbandonedFiles()
         let mediaURL = activeDirectory.appendingPathComponent("Media", isDirectory: true)
         let media = ProductMediaStore(database: database, directory: mediaURL)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
         return Self(database: database, media: media,
                     backup: BackupService(database: database, mediaDirectory: mediaURL, appVersion: version),
-                    activation: activation, migrations: migrations, restoreNotice: notice)
+                    activation: activation, transfers: transfers, migrations: migrations, restoreNotice: notice)
     }
 }
