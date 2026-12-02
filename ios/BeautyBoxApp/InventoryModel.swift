@@ -37,6 +37,7 @@ final class InventoryModel {
     private(set) var brands: [BrandRecord] = []
     private(set) var spending: MoneySummary?
     private(set) var coverRevisions: [String: UUID] = [:]
+    private(set) var trashRevision = UUID()
     var message: String?
     private var generation = 0
 
@@ -165,6 +166,7 @@ final class InventoryModel {
             try GRDBTrashRepository(database: db).softDeleteNewestBlankProductItem(productId: productID)
         }.value
         guard id != nil else { return false }
+        trashDidChange()
         do { try await reload() }
         catch { message = "空白记录已移入回收站，刷新时出错。请重新打开妆匣。" }
         return true
@@ -175,10 +177,31 @@ final class InventoryModel {
         _ = try await Task.detached {
             try GRDBTrashRepository(database: db).softDeleteProductItem(id: itemID)
         }.value
+        trashDidChange()
         do { try await reload() }
         catch { message = "实物已移入回收站，刷新时出错。请重新打开妆匣。" }
     }
 
+    func moveProductToTrash(productID: String) async throws {
+        let db = services.database
+        _ = try await Task.detached { try GRDBTrashRepository(database: db).softDeleteProduct(id: productID) }.value
+        trashDidChange()
+        do { try await reload() }
+        catch { message = "产品已移入回收站，刷新时出错。请重新打开妆匣。" }
+    }
+
+    func trashDidChange() { trashRevision = UUID() }
+
+    func maintainTrash() async {
+        let database = services.database
+        do {
+            let purged = try await Task.detached { try GRDBTrashRepository(database: database).purgeExpiredTrash() }.value
+            if purged.purgedItemCount + purged.purgedProductCount + purged.purgedLookCount > 0 {
+                trashDidChange()
+            }
+            try await services.media.reconcile()
+        } catch { message = "回收站或照片清理未完成，将在下次打开时重试。" }
+    }
     func updateLensBox(itemID: String, eyeSide: LensEyeSide, power: String, batchCode: String) async throws {
         let db = services.database
         try await Task.detached {

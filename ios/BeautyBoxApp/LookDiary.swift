@@ -66,7 +66,7 @@ struct LookDiaryTab: View {
             }
             .refreshable { await model.reload() }
         }
-        .task { await model.reload() }
+        .task(id: inventory.trashRevision) { await model.reload() }
         .sheet(item: $editor) { draft in LookDiaryEditor(model: model, inventory: inventory, draft: draft) }
     }
 }
@@ -113,10 +113,10 @@ private final class LookDiaryModel {
         await reload()
     }
 
-    func restore(id: String) async {
+    func restore(_ entry: TrashEntry) async {
         let db = database
         do {
-            try await Task.detached { try GRDBTrashRepository(database: db).restoreLook(id: id) }.value
+            try await Task.detached { try GRDBTrashRepository(database: db).restoreBatch([entry]) }.value
             await reload()
         } catch {
             message = error.localizedDescription
@@ -145,7 +145,7 @@ private struct RecentlyDeletedLooks: View {
                         restoring = true
                         Task {
                             defer { restoring = false }
-                            await model.restore(id: entry.id)
+                            await model.restore(entry)
                         }
                     }
                     .buttonStyle(.borderless)
@@ -294,7 +294,18 @@ private struct LookPhotoSection: View {
             if !selections.isEmpty { importPhotos(selections, main: false) }
         }
         .sheet(item: $opened) { photo in
-            LocalPhotoViewer(url: photo.url, title: photo.isMain ? "主照" : "细节照")
+            LocalPhotoViewer(url: photo.url, title: photo.isMain ? "主照" : "细节照") {
+                Task {
+                    do {
+                        try await media.removeLookPhoto(lookID: lookID, assetID: photo.id)
+                        opened = nil
+                        await reload()
+                    } catch {
+                        opened = nil
+                        failure = error.localizedDescription
+                    }
+                }
+            }
         }
     }
 
@@ -335,14 +346,31 @@ func localPhoto(_ url: URL, scaledToFit: Bool = false) -> some View {
 struct LocalPhotoViewer: View {
     let url: URL
     let title: String
+    var remove: (() -> Void)? = nil
+    @State private var confirming = false
     @Environment(\.dismiss) private var dismiss
+
+    init(url: URL, title: String, remove: (() -> Void)? = nil) {
+        self.url = url
+        self.title = title
+        self.remove = remove
+    }
 
     var body: some View {
         NavigationStack {
             localPhoto(url, scaledToFit: true)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("完成") { dismiss() } }
+                .toolbar {
+                    Button("完成") { dismiss() }
+                    if remove != nil {
+                        Button("移除照片", role: .destructive) { confirming = true }
+                    }
+                }
+                .alert("移除这张照片？", isPresented: $confirming) {
+                    Button("取消", role: .cancel) {}
+                    Button("移除", role: .destructive) { remove?() }
+                }
         }
     }
 }

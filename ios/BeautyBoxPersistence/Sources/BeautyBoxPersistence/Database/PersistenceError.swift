@@ -24,6 +24,8 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
     case invalidTimestampFormat(String)
     case computedExpiryChanged
     case itemDoesNotBelongToLensCategory
+    case trashEntryChanged
+    case trashEntryExpired
 
     public var errorDescription: String? {
         switch self {
@@ -71,6 +73,10 @@ public enum PersistenceError: Error, Equatable, Sendable, LocalizedError {
             return "系统推算到期日已变更，请关闭后重新打开确认页面。"
         case .itemDoesNotBelongToLensCategory:
             return "当前产品分类不支持记录美瞳单盒信息。"
+        case .trashEntryChanged:
+            return "回收站记录已变更，请刷新并重新选择。"
+        case .trashEntryExpired:
+            return "这条记录的 7 天恢复期已结束。"
         }
     }
 }

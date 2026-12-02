@@ -2,13 +2,13 @@ import Foundation
 import GRDB
 
 /// 回收站顶层列表条目（仅展示顶层删除对象：产品 / 单删实物 / 妆容，不包含随父产品连带隐藏的 `cascade_with_product` 子件）。
-public enum TrashEntryKind: String, Equatable, Sendable {
+public enum TrashEntryKind: String, Hashable, Sendable {
     case product
     case productItem = "product_item"
     case look
 }
 
-public struct TrashEntry: Equatable, Sendable {
+public struct TrashEntry: Hashable, Sendable {
     public let id: String
     public let kind: TrashEntryKind
     public let title: String
@@ -271,39 +271,43 @@ public final class GRDBTrashRepository: TrashAndMediaReferenceRepository, Sendab
         nowISO: String = BeautyBoxMigrator.utcNowISO8601()
     ) throws -> Int {
         try database.write { db in
-            guard let batchId = try String.fetchOne(
-                db,
-                sql: "SELECT delete_batch_id FROM products WHERE id = ? AND deleted_at IS NOT NULL;",
-                arguments: [id]
-            ) else {
-                throw PersistenceError.notInTrash(entity: "products", id: id)
-            }
-
-            try db.execute(
-                sql: """
-                UPDATE products
-                SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
-                    delete_batch_id = NULL, updated_at = ?
-                WHERE id = ?;
-                """,
-                arguments: [nowISO, id]
-            )
-
-            // 严格仅恢复同批次 cascade_with_product 子件，绝不复活更早直删的子件
-            try db.execute(
-                sql: """
-                UPDATE product_items
-                SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
-                    deleted_by_parent_id = NULL, delete_batch_id = NULL, updated_at = ?
-                WHERE product_id = ?
-                  AND trash_scope = 'cascade_with_product'
-                  AND deleted_by_parent_id = ?
-                  AND delete_batch_id = ?;
-                """,
-                arguments: [nowISO, id, id, batchId]
-            )
-            return db.changesCount
+            try Self.restoreProduct(in: db, id: id, nowISO: nowISO)
         }
+    }
+
+    private static func restoreProduct(in db: Database, id: String, nowISO: String) throws -> Int {
+        guard let batchId = try String.fetchOne(
+            db,
+            sql: "SELECT delete_batch_id FROM products WHERE id = ? AND deleted_at IS NOT NULL;",
+            arguments: [id]
+        ) else {
+            throw PersistenceError.notInTrash(entity: "products", id: id)
+        }
+
+        try db.execute(
+            sql: """
+            UPDATE products
+            SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
+                delete_batch_id = NULL, updated_at = ?
+            WHERE id = ?;
+            """,
+            arguments: [nowISO, id]
+        )
+
+        // 严格仅恢复同批次 cascade_with_product 子件，绝不复活更早直删的子件
+        try db.execute(
+            sql: """
+            UPDATE product_items
+            SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
+                deleted_by_parent_id = NULL, delete_batch_id = NULL, updated_at = ?
+            WHERE product_id = ?
+              AND trash_scope = 'cascade_with_product'
+              AND deleted_by_parent_id = ?
+              AND delete_batch_id = ?;
+            """,
+            arguments: [nowISO, id, id, batchId]
+        )
+        return db.changesCount
     }
 
     public func restoreProductItem(
@@ -312,53 +316,61 @@ public final class GRDBTrashRepository: TrashAndMediaReferenceRepository, Sendab
         nowISO: String = BeautyBoxMigrator.utcNowISO8601()
     ) throws {
         try database.write { db in
-            guard let row = try Row.fetchOne(
-                db,
-                sql: """
-                SELECT pi.product_id, p.id AS existing_parent_id, p.deleted_at AS parent_deleted_at
-                FROM product_items pi
-                LEFT JOIN products p ON p.id = pi.product_id
-                WHERE pi.id = ? AND pi.deleted_at IS NOT NULL;
-                """,
-                arguments: [id]
-            ) else {
-                throw PersistenceError.notInTrash(entity: "product_items", id: id)
+            try Self.restoreProductItem(in: db, id: id, restoreTrashedParent: restoreTrashedParent, nowISO: nowISO)
+        }
+    }
+
+    private static func restoreProductItem(in db: Database, id: String, restoreTrashedParent: Bool, nowISO: String) throws {
+        guard let row = try Row.fetchOne(
+            db,
+            sql: """
+            SELECT pi.product_id, p.id AS existing_parent_id, p.deleted_at AS parent_deleted_at,
+                   p.trash_expires_at AS parent_expires_at
+            FROM product_items pi
+            LEFT JOIN products p ON p.id = pi.product_id
+            WHERE pi.id = ? AND pi.deleted_at IS NOT NULL;
+            """,
+            arguments: [id]
+        ) else {
+            throw PersistenceError.notInTrash(entity: "product_items", id: id)
+        }
+
+        let productId: String = row["product_id"]
+        let existingParentId: String? = row["existing_parent_id"]
+        let parentDeletedAt: String? = row["parent_deleted_at"]
+
+        guard existingParentId != nil else {
+            throw PersistenceError.cannotRestoreOrphanItem(itemId: id, parentProductId: productId)
+        }
+
+        if parentDeletedAt != nil {
+            guard restoreTrashedParent else {
+                throw PersistenceError.parentInTrashRequiresConfirmation(itemId: id, parentProductId: productId)
             }
-
-            let productId: String = row["product_id"]
-            let existingParentId: String? = row["existing_parent_id"]
-            let parentDeletedAt: String? = row["parent_deleted_at"]
-
-            guard existingParentId != nil else {
-                throw PersistenceError.cannotRestoreOrphanItem(itemId: id, parentProductId: productId)
+            guard let expires: String = row["parent_expires_at"], expires > nowISO else {
+                throw PersistenceError.trashEntryExpired
             }
-
-            if parentDeletedAt != nil {
-                guard restoreTrashedParent else {
-                    throw PersistenceError.parentInTrashRequiresConfirmation(itemId: id, parentProductId: productId)
-                }
-                // 仅恢复父产品自身（绝不自动复活该产品名下其他已删子件）
-                try db.execute(
-                    sql: """
-                    UPDATE products
-                    SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
-                        delete_batch_id = NULL, updated_at = ?
-                    WHERE id = ?;
-                    """,
-                    arguments: [nowISO, productId]
-                )
-            }
-
+            // 仅恢复父产品自身（绝不自动复活该产品名下其他已删子件）
             try db.execute(
                 sql: """
-                UPDATE product_items
+                UPDATE products
                 SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
-                    deleted_by_parent_id = NULL, delete_batch_id = NULL, updated_at = ?
+                    delete_batch_id = NULL, updated_at = ?
                 WHERE id = ?;
                 """,
-                arguments: [nowISO, id]
+                arguments: [nowISO, productId]
             )
         }
+
+        try db.execute(
+            sql: """
+            UPDATE product_items
+            SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
+                deleted_by_parent_id = NULL, delete_batch_id = NULL, updated_at = ?
+            WHERE id = ?;
+            """,
+            arguments: [nowISO, id]
+        )
     }
 
     public func restoreLook(
@@ -366,18 +378,70 @@ public final class GRDBTrashRepository: TrashAndMediaReferenceRepository, Sendab
         nowISO: String = BeautyBoxMigrator.utcNowISO8601()
     ) throws {
         try database.write { db in
-            try db.execute(
-                sql: """
-                UPDATE looks
-                SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
-                    delete_batch_id = NULL, updated_at = ?
-                WHERE id = ? AND deleted_at IS NOT NULL;
-                """,
-                arguments: [nowISO, id]
-            )
-            if db.changesCount != 1 {
-                throw PersistenceError.notInTrash(entity: "looks", id: id)
+            try Self.restoreLook(in: db, id: id, nowISO: nowISO)
+        }
+    }
+
+    private static func restoreLook(in db: Database, id: String, nowISO: String) throws {
+        try db.execute(
+            sql: """
+            UPDATE looks
+            SET deleted_at = NULL, trash_expires_at = NULL, trash_scope = NULL,
+                delete_batch_id = NULL, updated_at = ?
+            WHERE id = ? AND deleted_at IS NOT NULL;
+            """,
+            arguments: [nowISO, id]
+        )
+        if db.changesCount != 1 {
+            throw PersistenceError.notInTrash(entity: "looks", id: id)
+        }
+    }
+
+    public func restoreBatch(_ entries: [TrashEntry], restoreTrashedParents: Bool = false,
+                             nowISO: String = BeautyBoxMigrator.utcNowISO8601()) throws {
+        try database.write { db in
+            let entries = Set(entries)
+            for entry in entries {
+                try Self.requireCurrent(entry, in: db)
+                guard entry.trashExpiresAt > nowISO else { throw PersistenceError.trashEntryExpired }
             }
+            for entry in entries where entry.kind == .product {
+                _ = try Self.restoreProduct(in: db, id: entry.id, nowISO: nowISO)
+            }
+            for entry in entries where entry.kind != .product {
+                switch entry.kind {
+                case .product: break
+                case .productItem:
+                    try Self.restoreProductItem(in: db, id: entry.id, restoreTrashedParent: restoreTrashedParents, nowISO: nowISO)
+                case .look:
+                    try Self.restoreLook(in: db, id: entry.id, nowISO: nowISO)
+                }
+            }
+        }
+    }
+
+    /// 确认后只清除所见删除批次。先处理独立实物，再处理包含子件的主档。
+    public func purgeBatch(_ entries: [TrashEntry], nowISO: String = BeautyBoxMigrator.utcNowISO8601()) throws {
+        try database.write { db in
+            let entries = Set(entries)
+            for entry in entries { try Self.requireCurrent(entry, in: db) }
+            for entry in entries where entry.kind == .productItem { try Self.purgeProductItem(in: db, itemId: entry.id) }
+            for entry in entries where entry.kind == .product { _ = try Self.purgeProduct(in: db, productId: entry.id, nowISO: nowISO) }
+            for entry in entries where entry.kind == .look { _ = try Self.purgeLook(in: db, lookId: entry.id, nowISO: nowISO) }
+        }
+    }
+
+    private static func requireCurrent(_ entry: TrashEntry, in db: Database) throws {
+        let table: String
+        switch entry.kind {
+        case .product: table = "products"
+        case .productItem: table = "product_items"
+        case .look: table = "looks"
+        }
+        guard try Bool.fetchOne(db, sql: """
+            SELECT EXISTS(SELECT 1 FROM \(table) WHERE id = ? AND deleted_at = ? AND delete_batch_id = ? AND trash_expires_at = ?);
+            """, arguments: [entry.id, entry.deletedAt, entry.deleteBatchId, entry.trashExpiresAt]) == true else {
+            throw PersistenceError.trashEntryChanged
         }
     }
 

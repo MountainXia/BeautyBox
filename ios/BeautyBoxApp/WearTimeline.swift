@@ -10,6 +10,11 @@ struct WearTimeline: View {
     @State private var loading = true
     @State private var failure: String?
 
+    init(lookID: String, services: AppStorageServices) {
+        self.lookID = lookID
+        self.services = services
+    }
+
     var body: some View {
         List {
             if let failure { Text(failure).foregroundStyle(.red) }
@@ -62,6 +67,12 @@ struct StoredPhotoPreview: View {
     @State private var photo: URL?
     @State private var thumbnail: URL?
     @State private var showing = false
+
+    init(media: ProductMediaStore, id: String, title: String) {
+        self.media = media
+        self.id = id
+        self.title = title
+    }
 
     var body: some View {
         if let thumbnail {

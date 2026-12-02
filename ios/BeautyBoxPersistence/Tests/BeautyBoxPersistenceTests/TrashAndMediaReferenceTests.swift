@@ -8,6 +8,47 @@ import Testing
 struct TrashAndMediaReferenceTests {
     private let d = { (iso: String) -> PureDate in try! PureDate(isoString: iso) }
 
+    @Test("批量恢复保持事务一致性，过期及旧批次确认不可用")
+    func batchTrashOperationsCheckTheSelectedBatches() throws {
+        let migration = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [migration])
+        let products = GRDBProductRepository(database: db)
+        let items = GRDBProductItemRepository(database: db)
+        let looks = GRDBLookRepository(database: db)
+        let trash = GRDBTrashRepository(database: db)
+        let date = d("2026-11-27")
+        let now = "2026-11-27T10:00:00Z"
+        _ = try products.createProduct(.init(id: "batch-product", categoryId: "cat-seed-l3_mk_lip_stick"))
+        let held = try ProductItem(id: "batch-held", productId: "batch-product")
+        let direct = try ProductItem(id: "batch-direct", productId: "batch-product")
+        _ = try items.createItemsBatch([.init(item: held), .init(item: direct)], today: date)
+        _ = try looks.createLook(.init(id: "batch-look", name: "测试妆容", lookDate: date))
+        _ = try trash.softDeleteProductItem(id: direct.id, nowISO: now)
+        _ = try trash.softDeleteProduct(id: held.productId, nowISO: now)
+        _ = try trash.softDeleteLook(id: "batch-look", nowISO: now)
+        let entries = try trash.listTopLevelTrashedEntries()
+        #expect(entries.count == 3)
+        let look = try #require(entries.first(where: { $0.kind == .look }))
+        let child = try #require(entries.first(where: { $0.kind == .productItem }))
+        #expect(throws: PersistenceError.parentInTrashRequiresConfirmation(itemId: direct.id, parentProductId: held.productId)) {
+            try trash.restoreBatch([look, child], nowISO: now)
+        }
+        #expect(try trash.listTopLevelTrashedEntries().count == 3)
+        #expect(throws: PersistenceError.trashEntryExpired) {
+            try trash.restoreBatch([look], nowISO: "2026-12-04T10:00:00Z")
+        }
+        try trash.restoreBatch(entries, nowISO: now)
+        #expect(try items.listItems(productId: held.productId).count == 2)
+        #expect(try trash.listTopLevelTrashedEntries().isEmpty)
+
+        _ = try trash.softDeleteLook(id: look.id, nowISO: now)
+        #expect(throws: PersistenceError.trashEntryChanged) { try trash.purgeBatch([look], nowISO: now) }
+        let current = try trash.listTopLevelTrashedEntries()
+        #expect(current.count == 1)
+        try trash.purgeBatch(current, nowISO: now)
+        #expect(try looks.fetchLook(id: look.id) == nil)
+    }
+
     @Test("快捷减量只移动最新的空白实物，保护既有资料与历史关联")
     func quickReductionOnlyMovesNewestBlankItem() throws {
         let migrations = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)

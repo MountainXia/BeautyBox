@@ -310,6 +310,80 @@ final class InventoryJourneyTests: XCTestCase {
         }
         openProduct(name)
         XCTAssertTrue(app.buttons["lookMainPhoto"].waitForExistence(timeout: 15))
+        tapInventoryButton("openWearTimeline")
+        tapInventoryButton("addWearReview")
+        let wearSave = app.buttons["saveWearReview"]
+        wearSave.tap()
+        XCTAssertTrue(wearSave.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["2 小时"].waitForExistence(timeout: 10))
+    }
+
+    func testDailyRecordsAndUnifiedTrash() {
+        let name = "Test-Daily-" + String(UUID().uuidString.prefix(8))
+        app.tabBars.buttons["妆匣"].tap()
+        createProduct(name, category: "L3_MK_LIP_STICK")
+        app.tabBars.buttons["日常"].tap()
+        tapInventoryButton("openUsageLog")
+        tapInventoryButton("newUsageLog")
+        tapInventoryButton("chooseUsageItem")
+        let choice = app.staticTexts["\(name) · 第 1 支"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        choice.tap()
+        tapInventoryButton("saveUsageLog")
+        let usage = app.staticTexts["usageProduct"]
+        XCTAssertTrue(usage.waitForExistence(timeout: 15))
+        XCTAssertEqual(usage.label, name)
+        app.navigationBars["单品使用打卡"].buttons.firstMatch.tap()
+
+        tapInventoryButton("openSkinDiary")
+        tapInventoryButton("newSkinDiary")
+        let diary = app.descendants(matching: .any).matching(identifier: "skinDiaryNotes").firstMatch
+        XCTAssertTrue(diary.waitForExistence(timeout: 10))
+        diary.tap()
+        diary.typeText("Private skin note.")
+        tapInventoryButton("saveSkinDiary")
+        let savedNote = app.staticTexts["skinDiaryNote"]
+        XCTAssertTrue(savedNote.waitForExistence(timeout: 15))
+        XCTAssertEqual(savedNote.label, "Private skin note.")
+        app.navigationBars["肌肤日记"].buttons.firstMatch.tap()
+
+        tapInventoryButton("openRoutine")
+        tapInventoryButton("newRoutine")
+        let routine = app.textFields["routineName"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        routine.typeText("Evening test")
+        let step = app.textFields["routineStepName"].firstMatch
+        step.tap()
+        step.typeText("Moisturize")
+        tapInventoryButton("saveRoutine")
+        tapInventoryButton("runRoutine")
+        tapInventoryButton("saveRoutineExecution")
+        XCTAssertTrue(app.staticTexts["Moisturize"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["妆匣"].tap()
+        openProduct(name)
+        moveWholeProductToTrash()
+        app.tabBars.buttons["我的"].tap()
+        tapInventoryButton("openTrashCenter")
+        let trashed = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "trashEntry", name)).firstMatch
+        XCTAssertTrue(trashed.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        trashed.tap()
+        tapInventoryButton("restoreTrashSelection")
+        XCTAssertTrue(trashed.waitForNonExistence(timeout: 15))
+        app.tabBars.buttons["妆匣"].tap()
+        openProduct(name)
+        XCTAssertTrue(app.buttons["addOwnedItem"].waitForExistence(timeout: 10))
+    }
+
+    private func moveWholeProductToTrash() {
+        let remove = app.buttons["removeWholeProduct"]
+        for _ in 0..<4 where !remove.isHittable { app.swipeUp() }
+        tapInventoryButton("removeWholeProduct")
+        let confirmation = app.alerts.buttons["移入回收站"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
+        confirmation.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 15))
     }
 
     private func createProduct(_ name: String, category: String, cycle: String? = nil, price: String? = nil) {

@@ -57,6 +57,9 @@ struct ProductMediaStoreTests {
         let after = try await media.lookPhotos(lookID: "look")
         #expect(Array(after.dropFirst().map(\.id)) == Array(before.dropFirst().map(\.id)))
         #expect(!FileManager.default.fileExists(atPath: before[0].url.path))
+        try await media.removeLookPhoto(lookID: "look", assetID: after[1].id)
+        #expect(try await media.lookPhotos(lookID: "look").map(\.id) == [after[0].id, after[2].id])
+        #expect(!FileManager.default.fileExists(atPath: after[1].url.path))
     }
 
     @Test func replacementRollbackAndSharedReference() async throws {

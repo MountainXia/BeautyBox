@@ -66,6 +66,12 @@ struct BeautyBoxTabs: View {
                         ForEach(CurrencyCode.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
                     LabeledContent("数据存储", value: "本机私有空间")
+                    NavigationLink {
+                        TrashCenter(inventory: model)
+                    } label: {
+                        Label("7 天回收站", systemImage: "trash")
+                    }
+                    .accessibilityIdentifier("openTrashCenter")
                 }.navigationTitle("我的")
             }.tabItem { Label("我的", systemImage: "person") }
         }
@@ -95,7 +101,10 @@ struct BeautyBoxTabs: View {
         } message: { Text(model.message ?? "") }
         .onChange(of: phase) { _, state in
             if state == .active {
-                Task { do { try await model.reload() } catch { model.message = error.localizedDescription } }
+                Task {
+                    await model.maintainTrash()
+                    do { try await model.reload() } catch { model.message = error.localizedDescription }
+                }
             }
         }
     }
@@ -315,7 +324,9 @@ struct ProductDetail: View {
     @State private var cover: UIImage?
     @State private var importing = false
     @State private var changingQuantity = false
+    @State private var confirmProductRemoval = false
     @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         List {
@@ -411,7 +422,22 @@ struct ProductDetail: View {
                         }
                     }
                 }
+                Section {
+                    Button("移入整款产品", role: .destructive) { confirmProductRemoval = true }
+                        .accessibilityIdentifier("removeWholeProduct")
+                }
             } else { ContentUnavailableView("无法找到产品", systemImage: "shippingbox") }
+        }
+        .alert("将整款产品移入回收站？", isPresented: $confirmProductRemoval) {
+            Button("取消", role: .cancel) {}
+            Button("移入回收站", role: .destructive) {
+                changeQuantity {
+                    try await model.moveProductToTrash(productID: id)
+                    dismiss()
+                }
+            }
+        } message: {
+            Text("这款产品和当前尚未删除的实物将保留 7 天，历史妆容快照仍会保留。")
         }
         .navigationTitle("产品详情")
         .toolbar {

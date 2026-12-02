@@ -34,11 +34,7 @@ struct BeautyBoxApp: App {
                     let inventory = InventoryModel(services: services)
                     try await inventory.reload()
                     model = inventory
-                    do {
-                        try await services.media.reconcile()
-                    } catch {
-                        inventory.message = "照片整理未完成，可在下次启动时重试。"
-                    }
+                    await inventory.maintainTrash()
                 } catch {
                     failure = error.localizedDescription
                 }

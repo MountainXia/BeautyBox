@@ -9,6 +9,8 @@ struct RoutineView: View {
     @State private var running: RoutineTemplate?
     @State private var failure: String?
 
+    init(inventory: InventoryModel) { self.inventory = inventory }
+
     var body: some View {
         List {
             if let failure { Text(failure).foregroundStyle(.red) }

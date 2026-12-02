@@ -169,6 +169,23 @@ public actor ProductMediaStore {
         }
     }
 
+    public func removeLookPhoto(lookID: String, assetID: String) throws {
+        try database.write { db in
+            guard let look = try LookRecord.fetchOne(db, key: lookID), look.deletedAt == nil else {
+                throw ProductMediaError.inactiveLook
+            }
+            try db.execute(sql: "DELETE FROM look_photos WHERE look_id = ? AND asset_id = ?;", arguments: [lookID, assetID])
+            guard db.changesCount > 0 || look.coverAssetId == assetID else { return }
+            let now = BeautyBoxMigrator.utcNowISO8601()
+            try db.execute(sql: """
+                UPDATE looks SET cover_asset_id = CASE WHEN cover_asset_id = ? THEN NULL ELSE cover_asset_id END,
+                    updated_at = ? WHERE id = ?;
+                """, arguments: [assetID, now, lookID])
+            _ = try GRDBTrashRepository.enqueueUnreferencedAssets(in: db, assetIds: [assetID], nowISO: now)
+        }
+        try? reconcile()
+    }
+
     private func writePhotoAssets(
         _ photos: [(original: Data, thumbnail: Data)],
         _ link: (Database, [String], String) throws -> Void
