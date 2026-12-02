@@ -47,6 +47,8 @@ struct TrashCenter: View {
                         .buttonStyle(.borderless)
                         .accessibilityAddTraits(selected.contains(entry) ? .isSelected : [])
                         .accessibilityIdentifier("trashEntry")
+                        .accessibilityLabel(entry.title)
+                        .accessibilityValue(summary(for: entry))
                     }
                 }
                 Section {

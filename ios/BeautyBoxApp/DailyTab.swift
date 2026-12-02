@@ -114,11 +114,11 @@ private struct DailyUsageEditor: View {
             Form {
                 DatePicker("使用日期", selection: $date, displayedComponents: .date)
                     .environment(\.calendar, LocalCalendarDate.calendar)
-                Picker("选择实物", selection: $itemID) {
-                    Text("请选择").tag(nil as String?)
-                    ForEach(options) { Text($0.label).tag(Optional($0.id)) }
+                NavigationLink {
+                    DailyUsageItemPicker(options: options, selection: $itemID)
+                } label: {
+                    LabeledContent("选择实物", value: options.first(where: { $0.id == itemID })?.label ?? "请选择")
                 }
-                .pickerStyle(.navigationLink)
                 .accessibilityIdentifier("chooseUsageItem")
                 if options.first(where: { $0.id == itemID })?.isLens == true {
                     TextField("本次佩戴次数", text: $count).keyboardType(.numberPad)
@@ -160,6 +160,37 @@ private struct DailyUsageEditor: View {
                 dismiss()
             } catch { failure = error.localizedDescription }
         }
+    }
+}
+
+private struct DailyUsageItemPicker: View {
+    let options: [DailyItemOption]
+    @Binding var selection: String?
+    @State private var search = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = options.filter { term.isEmpty || $0.label.localizedStandardContains(term) }
+        List(matches) { option in
+            Button {
+                selection = option.id
+                dismiss()
+            } label: {
+                HStack {
+                    Text(option.label)
+                    Spacer()
+                    if selection == option.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+                }
+            }
+            .accessibilityIdentifier("usageItemOption")
+            .accessibilityLabel(option.label)
+        }
+        .overlay {
+            if matches.isEmpty { ContentUnavailableView("没有可选的实物", systemImage: "shippingbox") }
+        }
+        .searchable(text: $search, prompt: "搜索产品")
+        .navigationTitle("选择使用的实物")
     }
 }
 

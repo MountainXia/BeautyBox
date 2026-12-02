@@ -326,8 +326,10 @@ final class InventoryJourneyTests: XCTestCase {
         tapInventoryButton("openUsageLog")
         tapInventoryButton("newUsageLog")
         tapInventoryButton("chooseUsageItem")
-        let choice = app.staticTexts["\(name) · 第 1 支"]
-        XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        let choice = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "usageItemOption", name)
+        ).firstMatch
+        XCTAssertTrue(choice.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
         choice.tap()
         tapInventoryButton("saveUsageLog")
         let usage = app.staticTexts["usageProduct"]
@@ -359,7 +361,9 @@ final class InventoryJourneyTests: XCTestCase {
         tapInventoryButton("saveRoutine")
         tapInventoryButton("runRoutine")
         tapInventoryButton("saveRoutineExecution")
-        XCTAssertTrue(app.staticTexts["Moisturize"].waitForExistence(timeout: 15))
+        let savedStep = app.descendants(matching: .any).matching(identifier: "routineExecutionStep").firstMatch
+        XCTAssertTrue(savedStep.waitForExistence(timeout: 15))
+        XCTAssertTrue(savedStep.label.contains("Moisturize"))
 
         app.tabBars.buttons["妆匣"].tap()
         openProduct(name)

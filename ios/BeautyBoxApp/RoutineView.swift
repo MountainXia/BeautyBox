@@ -36,6 +36,7 @@ struct RoutineView: View {
                         }
                         ForEach(execution.steps) { step in
                             Label(step.name, systemImage: step.completed ? "checkmark.circle.fill" : "circle")
+                                .accessibilityIdentifier("routineExecutionStep")
                             if !step.productNames.isEmpty {
                                 Text(step.productNames.joined(separator: "、")).font(.caption).foregroundStyle(.secondary)
                             }
