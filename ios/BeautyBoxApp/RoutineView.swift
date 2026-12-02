@@ -36,6 +36,9 @@ struct RoutineView: View {
                         }
                         ForEach(execution.steps) { step in
                             Label(step.name, systemImage: step.completed ? "checkmark.circle.fill" : "circle")
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(step.name)
+                                .accessibilityValue(step.completed ? "已完成" : "未完成")
                                 .accessibilityIdentifier("routineExecutionStep")
                             if !step.productNames.isEmpty {
                                 Text(step.productNames.joined(separator: "、")).font(.caption).foregroundStyle(.secondary)
@@ -99,7 +102,9 @@ private struct RoutineEditor: View {
                 }
                 Section("步骤") {
                     ForEach($steps) { $step in
-                        TextField("步骤名称", text: $step.name).accessibilityIdentifier("routineStepName")
+                        TextField("步骤名称", text: $step.name)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("routineStepName")
                         NavigationLink {
                             LookItemPicker(entries: inventory.entries, alreadyLinked: [], selection: $step.itemIDs)
                         } label: {

@@ -363,7 +363,8 @@ final class InventoryJourneyTests: XCTestCase {
         tapInventoryButton("saveRoutineExecution")
         let savedStep = app.descendants(matching: .any).matching(identifier: "routineExecutionStep").firstMatch
         XCTAssertTrue(savedStep.waitForExistence(timeout: 15))
-        XCTAssertTrue(savedStep.label.contains("Moisturize"))
+        XCTAssertEqual(savedStep.label, "Moisturize")
+        XCTAssertEqual(savedStep.value as? String, "已完成")
 
         app.tabBars.buttons["妆匣"].tap()
         openProduct(name)
