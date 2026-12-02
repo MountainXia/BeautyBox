@@ -189,6 +189,12 @@ private struct LookDiaryDetail: View {
                 Label("持妆时间线", systemImage: "clock")
             }
             .accessibilityIdentifier("openWearTimeline")
+            NavigationLink {
+                LookShareView(entry: entry, services: services)
+            } label: {
+                Label("生成分享图片", systemImage: "square.and.arrow.up")
+            }
+            .accessibilityIdentifier("openLookShare")
             if ratings.contains(where: { $0.1 != nil }) {
                 Section("评分") {
                     ForEach(ratings, id: \.0) { title, value in

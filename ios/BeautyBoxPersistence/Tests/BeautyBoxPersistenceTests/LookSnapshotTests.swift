@@ -8,6 +8,37 @@ import Testing
 struct LookSnapshotTests {
     private let d = { (iso: String) -> PureDate in try! PureDate(isoString: iso) }
 
+    @Test func sharingExcludesPrivateLookAndProductFieldsEvenWithEverySwitchOn() throws {
+        let v1 = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [v1])
+        let today = d("2026-11-27")
+        let cost = try MoneyAmount(minorUnits: 12345, currency: .cny)
+        let item = try ProductItem(id: "share-item", productId: "share-product", purchasePrice: cost)
+        _ = try GRDBProductRepository(database: db).createProduct(
+            .init(id: item.productId, brandName: "Public Brand", categoryId: "cat-seed-l3_mk_lip_stick",
+                  editedName: "Public Product", shade: "Coral", notesPrivate: "PRIVATE PRODUCT NOTE"),
+            firstItem: .init(item: item, acquireChannel: "PRIVATE CHANNEL"), today: today
+        )
+        let entry = try GRDBLookRepository(database: db).createLook(
+            .init(name: "Public Name", lookDate: today, ratings: try LookRatings(selfRating: 4, wearRating: 3),
+                  tags: ["PRIVATE TAG"], notesPrivate: "PRIVATE LOOK NOTE", linkedItems: [.init(productItemId: item.id)])
+        )
+        let all = LookShareFields(rawValue: .max)
+        let draft = LookShareCard(entry: entry, kind: .look, fields: all)
+        let serialized = String(decoding: try JSONEncoder().encode(draft), as: UTF8.self)
+        #expect(serialized.contains("Public Product"))
+        #expect(serialized.contains("Coral"))
+        #expect(!serialized.contains("PRIVATE"))
+        #expect(!serialized.contains("12345"))
+        #expect(!serialized.contains("category"))
+        #expect(draft.rating == 4)
+        let hidden = LookShareCard(entry: entry, kind: .products, fields: [])
+        #expect(hidden.lookName == nil)
+        #expect(hidden.date == nil)
+        #expect(hidden.rating == nil)
+        #expect(hidden.products.isEmpty)
+    }
+
     @Test("妆容基本信息编辑保留主照、细节照、耗时和历史实物快照")
     func detailsEditPreservesIndependentLookData() throws {
         let migration = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
