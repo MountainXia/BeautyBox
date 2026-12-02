@@ -340,18 +340,28 @@ final class InventoryJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["importLocalBackup"].exists)
         XCTAssertFalse(app.buttons["makeCloudBackup"].exists)
         let cloudToggle = app.switches["enableCloudBackup"]
-        let confirmation = app.alerts["启用 iCloud Drive 备份入口？"]
+        let switchControl = cloudToggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        let confirmation = app.staticTexts["cloudConsentDetails"]
+        let enable = app.buttons["confirmCloudBackup"]
+        let cancel = app.buttons["cancelCloudBackup"]
         XCTAssertTrue(cloudToggle.wait(for: \.isHittable, toEqual: true, timeout: 10))
-        cloudToggle.tap()
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 15))
-        confirmation.buttons["取消"].tap()
+        switchControl.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 15), "iCloud 启用前必须显示备份内容和估算大小")
+        XCTAssertTrue(confirmation.label.contains("私人备注"))
+        for _ in 0..<3 where !cancel.isHittable { app.swipeUp() }
+        tapInventoryButton("cancelCloudBackup")
         XCTAssertFalse(app.buttons["makeCloudBackup"].exists)
-        cloudToggle.tap()
+        for _ in 0..<3 where !cloudToggle.isHittable { app.swipeDown() }
+        XCTAssertTrue(cloudToggle.isHittable)
+        switchControl.tap()
         XCTAssertTrue(confirmation.waitForExistence(timeout: 15))
-        confirmation.buttons["启用"].tap()
+        for _ in 0..<3 where !enable.isHittable { app.swipeUp() }
+        tapInventoryButton("confirmCloudBackup")
         XCTAssertTrue(app.buttons["makeCloudBackup"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.navigationBars["备份、恢复与导出"].exists)
-        cloudToggle.tap()
+        for _ in 0..<3 where !cloudToggle.isHittable { app.swipeDown() }
+        XCTAssertTrue(cloudToggle.isHittable)
+        switchControl.tap()
         XCTAssertTrue(app.buttons["makeCloudBackup"].waitForNonExistence(timeout: 10))
     }
 

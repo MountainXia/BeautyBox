@@ -161,22 +161,31 @@ private struct CloudBackupControls: View {
     var body: some View {
         Section("iCloud Drive") {
             Toggle("显示 iCloud Drive 备份入口", isOn: Binding(get: { enabled }, set: setEnabled))
-                .disabled(estimating)
+                .disabled(estimating || confirmation)
                 .accessibilityIdentifier("enableCloudBackup")
             if estimating { ProgressView("正在估算备份大小") }
+            if confirmation {
+                Text("完整备份包括照片、妆容、库存和私人备注，压缩前约 \(size)。只有你生成文件并在系统界面选择 iCloud Drive 时，备份才会交给 Apple 的文件同步服务。")
+                    .font(.footnote)
+                    .accessibilityIdentifier("cloudConsentDetails")
+                Button("启用 iCloud Drive 备份入口") {
+                    enabled = true
+                    confirmation = false
+                }
+                .accessibilityIdentifier("confirmCloudBackup")
+                Button("取消启用") { confirmation = false }
+                    .accessibilityIdentifier("cancelCloudBackup")
+            }
             if enabled {
                 Button("生成备份并选择 iCloud Drive") { export() }
                     .accessibilityIdentifier("makeCloudBackup")
                 Text("在系统界面选择 iCloud Drive。之后文件的同步由 Apple 管理。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if let failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
-        }
-        .alert("启用 iCloud Drive 备份入口？", isPresented: $confirmation) {
-            Button("取消", role: .cancel) {}
-            Button("启用") { enabled = true }
-        } message: {
-            Text("完整备份包括照片、妆容、库存和私人备注，压缩前约 \(size)。只有你生成文件并在系统界面选择 iCloud Drive 时，备份才会交给 Apple 的文件同步服务。")
+            if let failure {
+                Text(failure).font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("cloudConsentError")
+            }
         }
     }
 
