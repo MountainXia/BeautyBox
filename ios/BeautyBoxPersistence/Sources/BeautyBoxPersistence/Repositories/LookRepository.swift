@@ -378,7 +378,7 @@ public final class GRDBLookRepository: LookRepository, Sendable {
         )
     }
 
-    private static func buildCategoryPathSnapshot(in db: Database, leafCategory: CategoryRecord) throws -> String {
+    static func buildCategoryPathSnapshot(in db: Database, leafCategory: CategoryRecord) throws -> String {
         var names: [String] = [leafCategory.name]
         var currentParentId = leafCategory.parentId
         var guardDepth = 0

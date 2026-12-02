@@ -522,12 +522,18 @@ private struct LookSnapshotLabel: View {
     }
 }
 
-private struct LookItemPicker: View {
+struct LookItemPicker: View {
     let entries: [InventoryEntry]
     let alreadyLinked: Set<String>
     @Binding var selection: [String]
     @State private var search = ""
     @Environment(\.dismiss) private var dismiss
+
+    init(entries: [InventoryEntry], alreadyLinked: Set<String>, selection: Binding<[String]>) {
+        self.entries = entries
+        self.alreadyLinked = alreadyLinked
+        _selection = selection
+    }
 
     var body: some View {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -10,6 +10,10 @@ struct DailyTab: View {
         NavigationStack {
             List {
                 NavigationLink {
+                    RoutineView(inventory: inventory)
+                } label: { Label("护肤流程", systemImage: "list.bullet.clipboard") }
+                .accessibilityIdentifier("openRoutine")
+                NavigationLink {
                     DailyUsageView(inventory: inventory)
                 } label: { Label("单品使用打卡", systemImage: "checkmark.circle") }
                 .accessibilityIdentifier("openUsageLog")
