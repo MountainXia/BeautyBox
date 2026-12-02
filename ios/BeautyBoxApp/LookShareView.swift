@@ -52,6 +52,7 @@ struct LookShareView: View {
                 Section("分享预览") {
                     Image(uiImage: image).resizable().scaledToFit()
                         .accessibilityLabel("生成的分享图片")
+                        .accessibilityIdentifier("lookSharePreview")
                     ShareLink(item: file) { Label("分享图片", systemImage: "square.and.arrow.up") }
                         .accessibilityIdentifier("shareLookImage")
                 }

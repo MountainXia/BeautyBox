@@ -292,10 +292,12 @@ final class InventoryJourneyTests: XCTestCase {
         openProduct(name)
         XCTAssertTrue(app.staticTexts["lookTitle"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["lookMainPhoto"].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.staticTexts["lookNotesDetail"].label, notes)
         let overall = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND value == %@", "整体满意度", "4 星")).firstMatch
         XCTAssertTrue(overall.exists)
         XCTAssertFalse(app.staticTexts["妆容协调度"].exists)
+        let savedNotes = app.staticTexts["lookNotesDetail"]
+        for _ in 0..<3 where !savedNotes.exists { app.swipeUp() }
+        XCTAssertEqual(savedNotes.label, notes)
         let snapshot = app.staticTexts[product]
         if !snapshot.exists { app.swipeUp() }
         XCTAssertTrue(snapshot.waitForExistence(timeout: 10))
@@ -310,6 +312,14 @@ final class InventoryJourneyTests: XCTestCase {
         }
         openProduct(name)
         XCTAssertTrue(app.buttons["lookMainPhoto"].waitForExistence(timeout: 15))
+        tapInventoryButton("openLookShare")
+        let generate = app.buttons["generateLookShare"]
+        for _ in 0..<3 where !generate.isHittable { app.swipeUp() }
+        tapInventoryButton("generateLookShare")
+        let preview = app.images["lookSharePreview"]
+        for _ in 0..<3 where !preview.exists { app.swipeUp() }
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        app.navigationBars["分享图片"].buttons.firstMatch.tap()
         tapInventoryButton("openWearTimeline")
         tapInventoryButton("addWearReview")
         let wearSave = app.buttons["saveWearReview"]
