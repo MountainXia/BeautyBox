@@ -266,6 +266,7 @@ private struct SkinDiaryEditor: View {
     @State private var tags: Set<String> = []
     @State private var notes = ""
     @State private var photos: [PhotosPickerItem] = []
+    @State private var capturedPhotos: [Data] = []
     @State private var saving = false
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -297,10 +298,19 @@ private struct SkinDiaryEditor: View {
                         .lineLimit(2...5)
                         .accessibilityIdentifier("skinDiaryNotes")
                 }
-                PhotosPicker(selection: $photos, maxSelectionCount: 9, matching: .images) {
-                    Label(photos.isEmpty ? "添加照片" : "已选 \(photos.count) 张照片", systemImage: "photo.on.rectangle")
+                let photoCount = photos.count + capturedPhotos.count
+                if capturedPhotos.count < 9 {
+                    PhotosPicker(selection: $photos, maxSelectionCount: 9 - capturedPhotos.count, matching: .images) {
+                        Label("从相册选照片", systemImage: "photo.on.rectangle")
+                    }
                 }
-                if !photos.isEmpty { Button("清除选中的照片") { photos = [] } }
+                if photoCount < 9 {
+                    CameraPhotoButton(title: "拍摄肌肤日记照片") { capturedPhotos.append($0) }
+                }
+                if photoCount > 0 {
+                    Text("已选 \(photoCount) 张照片").foregroundStyle(.secondary)
+                    Button("清除选中的照片") { photos = []; capturedPhotos = [] }
+                }
                 if let failure { Text(failure).foregroundStyle(.red) }
             }
             .disabled(saving)
@@ -322,7 +332,7 @@ private struct SkinDiaryEditor: View {
         Task {
             defer { saving = false }
             do {
-                var imageData: [Data] = []
+                var imageData = capturedPhotos
                 for photo in photos {
                     guard let bytes = try await photo.loadTransferable(type: Data.self) else { throw ProductMediaError.invalidImage }
                     imageData.append(bytes)

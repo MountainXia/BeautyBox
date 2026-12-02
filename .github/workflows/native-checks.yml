@@ -96,6 +96,23 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ios/BeautyBox.xcodeproj -scheme BeautyBox -configuration Debug -destination "id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/bb-build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" -resultBundlePath "$RUNNER_TEMP/bb-ui.xcresult" test-without-building 2>&1 | tee "$RUNNER_TEMP/bb-ui-test.log"
+      - name: Verify simulator data root is marked for backup exclusion
+        env:
+          DEVICE_ID: ${{ steps.device.outputs.id }}
+        run: |
+          container=$(xcrun simctl get_app_container "$DEVICE_ID" app.beautybox.native data)
+          root="$container/Library/Application Support/BeautyBox"
+          test -f "$root/BeautyBox.sqlite"
+          test -d "$root/Media"
+          xcrun swift - "$root" <<'SWIFT'
+          import Foundation
+          let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+          let values = try root.resourceValues(forKeys: [.isExcludedFromBackupKey])
+          guard values.isExcludedFromBackup == true else {
+              throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: "BeautyBox simulator data root is missing the backup exclusion flag"])
+          }
+          print("Simulator BeautyBox data root has the backup exclusion flag.")
+          SWIFT
       - name: Export the two requested simulator screenshots
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[native-preview]')
         run: |
@@ -209,6 +226,19 @@ jobs:
           fi
           cmp database/migrations/0001_schema_v1.sql "$app/migrations/0001_schema_v1.sql" || fail "Missing or changed bundled V1 schema"
           cmp database/seeds/0001_categories_v1.sql "$app/seeds/0001_categories_v1.sql" || fail "Missing or changed bundled V1 seeds"
+          [[ ! -e "$app/embedded.mobileprovision" ]] || fail "Personal test package must not contain a provisioning profile"
+          python3 - "$app" <<'PYTHON'
+          import json, plistlib, sys
+          from pathlib import Path
+          app = Path(sys.argv[1])
+          catalog = json.loads((app / "StoreCatalog.json").read_text())
+          if catalog != {"productIDs": [], "freeLimits": {}}:
+              sys.exit("Personal test package requires empty StoreKit products and limits")
+          with (app / "Info.plist").open("rb") as file:
+              info = plistlib.load(file)
+          if not info.get("NSCameraUsageDescription", "").strip():
+              sys.exit("Missing camera usage description in device build")
+          PYTHON
           output="$RUNNER_TEMP/bb-device-package"
           mkdir -p "$output/Payload"
           ditto "$app" "$output/Payload/BeautyBox.app"
@@ -219,6 +249,7 @@ jobs:
           {
             echo "### Unsigned personal test package"
             echo "Platform: iPhone (arm64)"
+            echo "StoreKit products and free limits: empty"
             echo "Commit: $GITHUB_SHA"
             echo 'Minimum iOS version:'
             /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist"

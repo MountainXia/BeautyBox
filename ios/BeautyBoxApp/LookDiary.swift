@@ -289,15 +289,23 @@ private struct LookPhotoSection: View {
             }
             .disabled(importing)
             .accessibilityIdentifier("pickLookDetailPhotos")
+            CameraPhotoButton(title: "拍摄主照") { bytes in
+                importPhotos(main: true) { [bytes] }
+            }
+            .disabled(importing)
+            CameraPhotoButton(title: "拍摄细节照") { bytes in
+                importPhotos(main: false) { [bytes] }
+            }
+            .disabled(importing)
             if importing { ProgressView("正在导入照片") }
             if let failure { Text(failure).foregroundStyle(.red) }
         }
         .task(id: lookID) { await reload() }
         .onChange(of: mainSelection) { _, selection in
-            if let selection { importPhotos([selection], main: true) }
+            if let selection { importPhotos(main: true) { try await load([selection]) } }
         }
         .onChange(of: detailSelection) { _, selections in
-            if !selections.isEmpty { importPhotos(selections, main: false) }
+            if !selections.isEmpty { importPhotos(main: false) { try await load(selections) } }
         }
         .sheet(item: $opened) { photo in
             LocalPhotoViewer(url: photo.url, title: photo.isMain ? "主照" : "细节照") {
@@ -320,19 +328,24 @@ private struct LookPhotoSection: View {
         catch { failure = error.localizedDescription }
     }
 
-    private func importPhotos(_ selections: [PhotosPickerItem], main: Bool) {
+    private func load(_ selections: [PhotosPickerItem]) async throws -> [Data] {
+        var images: [Data] = []
+        for selection in selections {
+            guard let bytes = try await selection.loadTransferable(type: Data.self) else {
+                throw ProductMediaError.invalidImage
+            }
+            images.append(bytes)
+        }
+        return images
+    }
+
+    private func importPhotos(main: Bool, load: @escaping () async throws -> [Data]) {
         importing = true
         failure = nil
         Task {
             defer { importing = false; mainSelection = nil; detailSelection = [] }
             do {
-                var images: [Data] = []
-                for selection in selections {
-                    guard let bytes = try await selection.loadTransferable(type: Data.self) else {
-                        throw ProductMediaError.invalidImage
-                    }
-                    images.append(bytes)
-                }
+                let images = try await load()
                 try await media.addLookPhotos(lookID: lookID, imageData: images, main: main)
                 await reload()
             } catch { failure = error.localizedDescription }

@@ -360,6 +360,10 @@ struct ProductDetail: View {
                     .buttonStyle(.borderless)
                     .disabled(importing)
                     .accessibilityIdentifier("pickCover")
+                    CameraPhotoButton(title: "拍摄封面照片") { bytes in
+                        importCover { bytes }
+                    }
+                    .disabled(importing)
                     if let failure {
                         Text(failure).foregroundStyle(.red).accessibilityIdentifier("productCoverError")
                     }
@@ -486,15 +490,11 @@ struct ProductDetail: View {
         .task(id: id) { await loadCover() }
         .onChange(of: picked) { _, photo in
             guard let photo else { return }
-            importing = true
-            Task {
-                defer { importing = false; picked = nil }
-                do {
-                    guard let bytes = try await photo.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
-                    try await model.services.media.replaceCover(productId: id, imageData: bytes)
-                    model.coverDidChange(for: id)
-                    await loadCover()
-                } catch { failure = error.localizedDescription }
+            importCover {
+                guard let bytes = try await photo.loadTransferable(type: Data.self) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                return bytes
             }
         }
     }
@@ -553,6 +553,20 @@ struct ProductDetail: View {
 
     private func edit(_ entry: InventoryEntry, _ item: OwnedItem?) {
         route = EditorRoute(draft: ProductDraft(entry: entry, item: item, currency: model.spending?.primaryCurrency ?? .cny))
+    }
+
+    private func importCover(load: @escaping () async throws -> Data) {
+        importing = true
+        failure = nil
+        Task {
+            defer { importing = false; picked = nil }
+            do {
+                let bytes = try await load()
+                try await model.services.media.replaceCover(productId: id, imageData: bytes)
+                model.coverDidChange(for: id)
+                await loadCover()
+            } catch { failure = error.localizedDescription }
+        }
     }
 
     private func loadCover() async {

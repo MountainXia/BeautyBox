@@ -104,6 +104,7 @@ private struct WearReviewEditor: View {
     @State private var rating: Int?
     @State private var notes = ""
     @State private var photo: PhotosPickerItem?
+    @State private var capturedPhoto: Data?
     @State private var saving = false
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -131,9 +132,18 @@ private struct WearReviewEditor: View {
                     TextField("私人备注", text: $notes, axis: .vertical)
                 }
                 PhotosPicker(selection: $photo, matching: .images) {
-                    Label(photo == nil ? "选择持妆照片" : "已选择照片", systemImage: "photo")
+                    Label(photo == nil && capturedPhoto == nil ? "选择持妆照片" : "更换持妆照片", systemImage: "photo")
                 }
-                if photo != nil { Button("移除选中的照片") { photo = nil } }
+                .onChange(of: photo) { _, selected in
+                    if selected != nil { capturedPhoto = nil }
+                }
+                CameraPhotoButton(title: "拍摄持妆照片") { bytes in
+                    photo = nil
+                    capturedPhoto = bytes
+                }
+                if photo != nil || capturedPhoto != nil {
+                    Button("移除选中的照片") { photo = nil; capturedPhoto = nil }
+                }
                 if let failure { Text(failure).foregroundStyle(.red) }
             }
             .disabled(saving)
@@ -162,7 +172,7 @@ private struct WearReviewEditor: View {
         Task {
             defer { saving = false }
             do {
-                var bytes: Data?
+                var bytes = capturedPhoto
                 if let photo {
                     guard let selected = try await photo.loadTransferable(type: Data.self) else {
                         throw ProductMediaError.invalidImage
