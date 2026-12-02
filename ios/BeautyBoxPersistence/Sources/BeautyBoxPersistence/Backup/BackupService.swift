@@ -51,6 +51,19 @@ public struct BackupService: Sendable {
         self.appVersion = appVersion
     }
 
+    public func estimatedBackupBytes() throws -> Int64 {
+        try database.read { db in
+            let pageSize = try Int64.fetchOne(db, sql: "PRAGMA page_size") ?? 0
+            let pages = try Int64.fetchOne(db, sql: "PRAGMA page_count") ?? 0
+            let size = pageSize.multipliedReportingOverflow(by: pages)
+            guard !size.overflow else { throw BackupError.insufficientSpace }
+            return try Self.mediaPaths(in: db, thumbnails: true).reduce(size.partialValue) { current, path in
+                let file = try Self.checkedMediaURL(path, from: mediaDirectory)
+                return try Self.add(current, Self.byteSize(file))
+            }
+        }
+    }
+
     public func create(at output: URL) throws -> BackupManifest {
         try Self.withWorkspace(beside: output) { work in
             let snapshot = work.appendingPathComponent(Self.databaseFile)
@@ -245,18 +258,23 @@ public struct BackupService: Sendable {
         try validateDistinct(paths)
         let manager = FileManager.default
         for path in paths {
-            var file = source
-            for part in [""] + path.components(separatedBy: "/") {
-                if !part.isEmpty { file.appendPathComponent(part) }
-                let type = try manager.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType
-                guard type == (file.path == source.appendingPathComponent(path).path ? .typeRegular : .typeDirectory) else {
-                    throw BackupError.unsafePath
-                }
-            }
+            let file = try checkedMediaURL(path, from: source)
             let destination = target.appendingPathComponent(path)
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try manager.copyItem(at: file, to: destination)
         }
+    }
+
+    private static func checkedMediaURL(_ path: String, from source: URL) throws -> URL {
+        try validatePath(path)
+        var file = source
+        let result = source.appendingPathComponent(path).path
+        for part in [""] + path.components(separatedBy: "/") {
+            if !part.isEmpty { file.appendPathComponent(part) }
+            let type = try FileManager.default.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType
+            guard type == (file.path == result ? .typeRegular : .typeDirectory) else { throw BackupError.unsafePath }
+        }
+        return file
     }
 
     private static func withWorkspace<T>(beside output: URL, _ body: (URL) throws -> T) throws -> T {

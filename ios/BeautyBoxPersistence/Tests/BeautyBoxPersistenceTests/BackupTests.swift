@@ -19,6 +19,7 @@ struct BackupTests {
         let file = directory.appendingPathComponent("copy.beautyboxbackup")
         let manifest = try service.create(at: file)
         #expect(manifest.mediaCount == 2)
+        #expect(try service.estimatedBackupBytes() >= manifest.totalBytes)
         let staged = try activation.prepare(file, migrations: [migration])
         #expect(staged.manifest == manifest)
         _ = try repo.updateProduct(id: "backup-product", input: .init(categoryId: category, editedName: "恢复前仍在使用"))

@@ -39,6 +39,7 @@ struct DataToolsView: View {
                         .disabled(restoreScheduled)
                 }
             }
+            CloudBackupControls(backup: services.backup) { prepareExport(nil) }
             Section("导出资料") {
                 Button("导出 JSON") { prepareExport(.json) }
                 Button("导出 CSV 表格 ZIP") { prepareExport(.csvZIP) }
@@ -138,6 +139,52 @@ struct DataToolsView: View {
         if let file = exportedFile {
             try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
             exportedFile = nil
+        }
+    }
+}
+
+private struct CloudBackupControls: View {
+    let backup: BackupService
+    let export: () -> Void
+    @AppStorage("beautybox.iCloudBackupEnabled") private var enabled = false
+    @State private var estimating = false
+    @State private var confirmation = false
+    @State private var size = ""
+    @State private var failure: String?
+
+    var body: some View {
+        Section("iCloud Drive") {
+            Toggle("显示 iCloud Drive 备份入口", isOn: Binding(get: { enabled }, set: setEnabled))
+                .disabled(estimating)
+                .accessibilityIdentifier("enableCloudBackup")
+            if estimating { ProgressView("正在估算备份大小") }
+            if enabled {
+                Button("生成备份并选择 iCloud Drive") { export() }
+                    .accessibilityIdentifier("makeCloudBackup")
+                Text("在系统界面选择 iCloud Drive。之后文件的同步由 Apple 管理。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .alert("启用 iCloud Drive 备份入口？", isPresented: $confirmation) {
+            Button("取消", role: .cancel) {}
+            Button("启用") { enabled = true }
+        } message: {
+            Text("完整备份包括照片、妆容、库存和私人备注，压缩前约 \(size)。只有你生成文件并在系统界面选择 iCloud Drive 时，备份才会交给 Apple 的文件同步服务。")
+        }
+    }
+
+    private func setEnabled(_ requested: Bool) {
+        if !requested { enabled = false; return }
+        estimating = true
+        failure = nil
+        Task {
+            defer { estimating = false }
+            do {
+                let bytes = try await Task.detached { try backup.estimatedBackupBytes() }.value
+                size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                confirmation = true
+            } catch { failure = "无法估算完整备份大小。请先检查本机照片和资料。" }
         }
     }
 }
