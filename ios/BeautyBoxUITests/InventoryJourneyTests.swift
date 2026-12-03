@@ -400,24 +400,31 @@ final class InventoryJourneyTests: XCTestCase {
 
         membership()
         verifyEntitlement("免费版")
+        let monthlyButton = app.buttons["purchase-" + monthly]
+        XCTAssertTrue(monthlyButton.wait(for: \.isHittable, toEqual: true, timeout: 30),
+                      "Local StoreKit fixture did not load. Store status: \(app.staticTexts["membershipActionStatus"].exists ? app.staticTexts["membershipActionStatus"].label : "none").")
         session.failureError = .paymentCancelled
         session.failTransactionsEnabled = true
         tapInventoryButton("purchase-" + monthly)
         XCTAssertTrue(app.staticTexts["membershipActionStatus"].wait(for: \.label, toEqual: "已取消购买。", timeout: 20))
         verifyEntitlement("免费版")
+        print("BeautyBox StoreKit verified: cancellation")
         session.failTransactionsEnabled = false
 
         tapInventoryButton("purchase-" + monthly)
         verifyEntitlement("PRO")
+        print("BeautyBox StoreKit verified: purchase")
         let subscription = try XCTUnwrap(session.allTransactions().filter { $0.productIdentifier == monthly }
             .max { $0.identifier < $1.identifier })
         try session.disableAutoRenewForTransaction(identifier: subscription.identifier)
         verifyEntitlement("PRO")
+        print("BeautyBox StoreKit verified: auto-renew disabled with entitlement retained")
         try session.expireSubscription(productIdentifier: monthly)
         app.terminate()
         app.launch()
         membership()
         verifyEntitlement("免费版")
+        print("BeautyBox StoreKit verified: expiration")
 
         tapInventoryButton("purchase-" + lifetime)
         verifyEntitlement("PRO")
@@ -427,6 +434,7 @@ final class InventoryJourneyTests: XCTestCase {
         app.launch()
         membership()
         verifyEntitlement("免费版")
+        print("BeautyBox StoreKit verified: refund")
 
         app.navigationBars["会员"].buttons.firstMatch.tap()
         tapInventoryButton("openDataTools")
