@@ -371,7 +371,7 @@ final class InventoryJourneyTests: XCTestCase {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "BeautyBoxLocalStore", withExtension: "storekit"))
         let session = try SKTestSession(contentsOf: url)
         session.resetToDefaultState()
-        session.disableDialogs = true
+        session.disableDialogs = false
         session.clearTransactions()
         defer {
             session.clearTransactions()
@@ -403,13 +403,22 @@ final class InventoryJourneyTests: XCTestCase {
         let monthlyButton = app.buttons["purchase-" + monthly]
         XCTAssertTrue(monthlyButton.wait(for: \.isHittable, toEqual: true, timeout: 30),
                       "Local StoreKit fixture did not load. Store status: \(app.staticTexts["membershipActionStatus"].exists ? app.staticTexts["membershipActionStatus"].label : "none").")
-        session.failureError = .paymentCancelled
-        session.failTransactionsEnabled = true
         tapInventoryButton("purchase-" + monthly)
-        XCTAssertTrue(app.staticTexts["membershipActionStatus"].wait(for: \.label, toEqual: "已取消购买。", timeout: 20))
+        let cancelButton = NSPredicate(format: "label IN %@ OR identifier IN %@",
+                                       ["Cancel", "Close", "取消", "关闭"],
+                                       ["Cancel", "Close", "closeButton", "cancelButton"])
+        let sheetHosts = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard"),
+                          XCUIApplication(bundleIdentifier: "com.apple.StoreKitUIService")]
+        let choices = sheetHosts.map { $0.buttons.matching(cancelButton).firstMatch }
+        let cancel = try XCTUnwrap(choices.first { $0.wait(for: \.isHittable, toEqual: true, timeout: 6) },
+                                  "The local StoreKit payment sheet has no accessible Cancel or Close button.")
+        cancel.tap()
+        let purchaseStatus = app.staticTexts["membershipActionStatus"]
+        let cancelled = purchaseStatus.wait(for: \.label, toEqual: "已取消购买。", timeout: 20)
+        XCTAssertTrue(cancelled, "Actual StoreKit purchase status: \(purchaseStatus.exists ? purchaseStatus.label : "none").")
         verifyEntitlement("免费版")
         print("BeautyBox StoreKit verified: cancellation")
-        session.failTransactionsEnabled = false
+        session.disableDialogs = true
 
         tapInventoryButton("purchase-" + monthly)
         verifyEntitlement("PRO")
