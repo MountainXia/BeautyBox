@@ -298,6 +298,7 @@
 				"PRODUCT_NAME" = "BeautyBox";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "app.beautybox.native";
 				"CODE_SIGN_STYLE" = "Automatic";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) DEBUG";
 				"GENERATE_INFOPLIST_FILE" = "YES";
 				"INFOPLIST_KEY_CFBundleDisplayName" = "妆匣";
 				"INFOPLIST_KEY_NSCameraUsageDescription" = "用于拍摄你主动添加的产品、妆容、持妆或肌肤日记照片，照片保存在妆匣的本机空间。";
@@ -381,7 +382,7 @@
 		};
 		"48BA5869060C40ADB5964A48" = {
 			"isa" = "PBXGroup";
-			"children" = ("E5E0C6697202EA49B14E85A0");
+			"children" = ("E5E0C6697202EA49B14E85A0", "716A451EAEAB436BB35A0481");
 			"path" = "BeautyBoxUITests";
 			"sourceTree" = "<group>";
 		};
@@ -395,6 +396,22 @@
 		"F31AC55C50A0A8FF7106EEB0" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "E5E0C6697202EA49B14E85A0";
+		};
+		"716A451EAEAB436BB35A0481" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "BeautyBoxLocalStore.storekit";
+			"sourceTree" = "<group>";
+		};
+		"35ABB65082314E1285C6ECD1" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "716A451EAEAB436BB35A0481";
+		};
+		"F097E677F82442ABA95399A2" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ("35ABB65082314E1285C6ECD1");
+			"runOnlyForDeploymentPostprocessing" = "0";
 		};
 		"B2298129A58493C45A5D7D9A" = {
 			"isa" = "PBXSourcesBuildPhase";
@@ -451,7 +468,7 @@
 		"3A0C9CEF9D8F3BC090274361" = {
 			"isa" = "PBXNativeTarget";
 			"buildConfigurationList" = "A314C661E13AE4B085126114";
-			"buildPhases" = ("B2298129A58493C45A5D7D9A");
+			"buildPhases" = ("B2298129A58493C45A5D7D9A", "F097E677F82442ABA95399A2");
 			"buildRules" = ();
 			"dependencies" = ("5814A62814D3E05DA760B6C5");
 			"name" = "BeautyBoxUITests";

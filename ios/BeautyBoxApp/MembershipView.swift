@@ -9,6 +9,7 @@ struct MembershipView: View {
         List {
             Section("当前权益") {
                 Text(entitlement.hasPro ? "PRO" : "免费版")
+                    .accessibilityIdentifier("membershipStatus")
                 Text("查看已有数据、备份、恢复和导出始终可用。")
                     .foregroundStyle(.secondary)
             }
@@ -24,6 +25,7 @@ struct MembershipView: View {
                             }
                         }
                         .disabled(entitlement.busy)
+                        .accessibilityIdentifier("purchase-" + product.id)
                     }
                     if entitlement.products.isEmpty {
                         Button("重新读取商品") { Task { await entitlement.loadProducts() } }
@@ -33,7 +35,9 @@ struct MembershipView: View {
                         .disabled(entitlement.busy)
                     Button("管理订阅") { showSubscriptions = true }
                     if entitlement.busy { ProgressView() }
-                    if let status = entitlement.status { Text(status).foregroundStyle(.secondary) }
+                    if let status = entitlement.status {
+                        Text(status).foregroundStyle(.secondary).accessibilityIdentifier("membershipActionStatus")
+                    }
                 } else {
                     Text("当前版本尚未配置会员商品。")
                         .foregroundStyle(.secondary)

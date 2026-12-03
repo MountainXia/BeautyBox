@@ -43,6 +43,7 @@ struct DataToolsView: View {
             CloudBackupControls(backup: services.backup) { prepareExport(nil) }
             Section("导出资料") {
                 Button("导出 JSON") { prepareExport(.json) }
+                    .accessibilityIdentifier("exportDataJSON")
                 Button("导出 CSV 表格 ZIP") { prepareExport(.csvZIP) }
                 Button("导出照片 ZIP") { prepareExport(.photoZIP) }
             }

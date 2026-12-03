@@ -16,6 +16,13 @@ final class EntitlementService {
     var isConfigured: Bool { !catalog.productIDs.isEmpty }
 
     init(bundle: Bundle = .main) {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["BEAUTYBOX_LOCAL_STOREKIT_TEST"] == "1" {
+            catalog = StoreCatalog(productIDs: ["app.beautybox.native.localtest.monthly",
+                                                "app.beautybox.native.localtest.lifetime"], freeLimits: [:])
+            return
+        }
+        #endif
         if let url = bundle.url(forResource: "StoreCatalog", withExtension: "json"),
            let data = try? Data(contentsOf: url),
            let configured = try? JSONDecoder().decode(StoreCatalog.self, from: data) {
@@ -87,10 +94,14 @@ final class EntitlementService {
             case .pending:
                 status = "购买待 Apple 确认。"
             case .userCancelled:
-                break
+                status = "已取消购买。"
             @unknown default:
                 status = "暂时无法确认购买结果。"
             }
+        } catch StoreKitError.userCancelled {
+            status = "已取消购买。"
+        } catch let error as SKError where error.code == .paymentCancelled {
+            status = "已取消购买。"
         } catch {
             status = "暂时无法完成购买，请稍后重试。"
         }

@@ -1,4 +1,5 @@
 import CoreGraphics
+import StoreKitTest
 import XCTest
 
 final class InventoryJourneyTests: XCTestCase {
@@ -364,6 +365,80 @@ final class InventoryJourneyTests: XCTestCase {
         switchControl.tap()
         XCTAssertTrue(app.buttons["makeCloudBackup"].waitForNonExistence(timeout: 10))
     }
+
+    #if targetEnvironment(simulator)
+    func testLocalStoreKitTransactionsKeepExistingDataAccessible() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "BeautyBoxLocalStore", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: url)
+        session.resetToDefaultState()
+        session.disableDialogs = true
+        session.clearTransactions()
+        defer {
+            session.clearTransactions()
+            session.resetToDefaultState()
+        }
+
+        let monthly = "app.beautybox.native.localtest.monthly"
+        let lifetime = "app.beautybox.native.localtest.lifetime"
+        app.terminate()
+        app.launchEnvironment["BEAUTYBOX_LOCAL_STOREKIT_TEST"] = "1"
+        app.launch()
+
+        let name = "StoreKit-Reg-" + String(UUID().uuidString.prefix(6))
+        app.tabBars.buttons["妆匣"].tap()
+        createProduct(name, category: "L3_MK_LIP_STICK")
+
+        func membership() {
+            app.tabBars.buttons["我的"].tap()
+            if !app.navigationBars["会员"].exists { tapInventoryButton("openMembership") }
+        }
+
+        func verifyEntitlement(_ label: String) {
+            let status = app.staticTexts["membershipStatus"]
+            XCTAssertTrue(status.wait(for: \.label, toEqual: label, timeout: 20))
+        }
+
+        membership()
+        verifyEntitlement("免费版")
+        session.failureError = .paymentCancelled
+        session.failTransactionsEnabled = true
+        tapInventoryButton("purchase-" + monthly)
+        XCTAssertTrue(app.staticTexts["membershipActionStatus"].wait(for: \.label, toEqual: "已取消购买。", timeout: 20))
+        verifyEntitlement("免费版")
+        session.failTransactionsEnabled = false
+
+        tapInventoryButton("purchase-" + monthly)
+        verifyEntitlement("PRO")
+        let subscription = try XCTUnwrap(session.allTransactions().filter { $0.productIdentifier == monthly }
+            .max { $0.identifier < $1.identifier })
+        try session.disableAutoRenewForTransaction(identifier: subscription.identifier)
+        verifyEntitlement("PRO")
+        try session.expireSubscription(productIdentifier: monthly)
+        app.terminate()
+        app.launch()
+        membership()
+        verifyEntitlement("免费版")
+
+        tapInventoryButton("purchase-" + lifetime)
+        verifyEntitlement("PRO")
+        let purchase = try XCTUnwrap(session.allTransactions().last { $0.productIdentifier == lifetime })
+        try session.refundTransaction(identifier: purchase.identifier)
+        app.terminate()
+        app.launch()
+        membership()
+        verifyEntitlement("免费版")
+
+        app.navigationBars["会员"].buttons.firstMatch.tap()
+        tapInventoryButton("openDataTools")
+        XCTAssertTrue(app.buttons["makeLocalBackup"].isEnabled)
+        XCTAssertTrue(app.buttons["importLocalBackup"].isEnabled)
+        let export = app.buttons["exportDataJSON"]
+        for _ in 0..<3 where !export.isHittable { app.swipeUp() }
+        XCTAssertTrue(export.isHittable && export.isEnabled)
+        app.tabBars.buttons["妆匣"].tap()
+        XCTAssertTrue(inventoryProduct(name).waitForExistence(timeout: 10))
+    }
+    #endif
 
     func testDailyRecordsAndUnifiedTrash() {
         let name = "Test-Daily-" + String(UUID().uuidString.prefix(8))

@@ -1,0 +1,45 @@
+{
+  "identifier": "A1427567-15A6-4A94-ACED-32135AEB34AE",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "729001",
+      "localizations": [
+        { "description": "Local StoreKit refund fixture", "displayName": "Test PRO Lifetime", "locale": "en_US" }
+      ],
+      "productID": "app.beautybox.native.localtest.lifetime",
+      "referenceName": "Test PRO Lifetime",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": { "_failTransactionsEnabled": false, "_locale": "en_US", "_storefront": "USA" },
+  "subscriptionGroups": [
+    {
+      "id": "729002",
+      "localizations": [],
+      "name": "Local test subscriptions",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "0.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "729003",
+          "introductoryOffer": null,
+          "localizations": [
+            { "description": "Local StoreKit expiration fixture", "displayName": "Test PRO Monthly", "locale": "en_US" }
+          ],
+          "productID": "app.beautybox.native.localtest.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Test PRO Monthly",
+          "subscriptionGroupID": "729002",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": { "major": 3, "minor": 0 }
+}
