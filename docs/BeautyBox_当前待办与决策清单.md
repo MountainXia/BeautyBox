@@ -99,6 +99,16 @@ Xcode 曾同时请求 x86_64 与 arm64，而 Swift Package 产物只有 arm64。
 
 签名装机后，使用测试记录验证本地备份恢复、iCloud Drive 实际存取和 iPhone 整机备份排除。
 
+### V3-19 StoreKit 本地交易与发布准备 · 2026-12-03
+
+基线 `c959a75`，Codex 在 `codex/native-core` 完成 `e61e69a`、`2787cff`、`d4c6690`。StoreKit 测试商品仅由 UI 测试目标携带，App 仅在 Debug 模拟器并显式开启测试时读取测试商品 ID。真机目录的商品和免费额度配置仍为空。真机 CI 打包会拒绝包含 `.storekit` 测试资源的 App。无数据库迁移。
+
+[StoreKit 专项作业](https://github.com/MountainXia/BeautyBox/actions/runs/47014939226/job/143941939957) 在 Xcode 26.2 和 iOS 26.2 上通过。实际取消付款面板后仍为免费版。月订阅测试购买后变为 PRO，关闭续费后保留当期权益，模拟到期并重开 App 后回到免费版。买断商品退款并重开后也回到免费版。测试此时仍可读到之前保存的产品，备份、恢复及 JSON 导出入口可用。文件生成与恢复由独立持久化回归覆盖。Linux 全量 81 项通过。
+
+首轮常规模拟器未加载测试商品，因此将交易验收拆到 iOS 26.2 专项作业。随后以付款面板的实际取消替代旧式取消错误注入。可在同一工作流重跑指定用例 `BeautyBoxUITests/InventoryJourneyTests/testLocalStoreKitTransactionsKeepExistingDataAccessible`。真实 App Store 商品、正式沙盒和签名真机仍待后续验收。
+
+简体中文商店文案、隐私申报与政策草稿、真机验收清单已整理。[App Store 发布准备底稿](BeautyBox_V3_AppStore发布准备.md)
+
 ### 网页到原生对应
 
 冻结 PRD/原型已定义下列体验，正式验收仍以 PRD 为准。集成提交的 Linux 回归验证了 Core 与数据库，原生列涉及的界面和设备能力均需 Mac/Xcode 实测。
