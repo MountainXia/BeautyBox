@@ -109,6 +109,8 @@ Xcode 曾同时请求 x86_64 与 arm64，而 Swift Package 产物只有 arm64。
 
 简体中文商店文案、隐私申报与政策草稿、真机验收清单已整理。[App Store 发布准备底稿](BeautyBox_V3_AppStore发布准备.md)
 
+2026-12-03，`d4c6690` 的常规模拟器、Linux 回归和 StoreKit 专项均通过后，使用同一份应用和数据库源码触发 `1dce6f0` 真机打包。打包作业通过 iPhone arm64、冻结 SQL 资源、空商品配置、无 StoreKit 测试资源、IPA 完整性和 SHA-256 检查。产物为未签名的 `BeautyBox-unsigned.ipa` 与 `SHA256SUMS.txt`，最低 iOS 17.0，保留至 2026-12-17 02:28 UTC。签名、设备授权和真机验收留待用户安排。[完整标准 CI](https://github.com/MountainXia/BeautyBox/actions/runs/47014939226) · [测试包下载页](https://github.com/MountainXia/BeautyBox/actions/runs/47019568756#artifacts) · [IPA 产物](https://github.com/MountainXia/BeautyBox/actions/runs/47019568756/artifacts/15676479587)
+
 ### 网页到原生对应
 
 冻结 PRD/原型已定义下列体验，正式验收仍以 PRD 为准。集成提交的 Linux 回归验证了 Core 与数据库，原生列涉及的界面和设备能力均需 Mac/Xcode 实测。
