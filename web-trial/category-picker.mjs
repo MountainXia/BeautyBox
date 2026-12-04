@@ -15,7 +15,7 @@ export function renderCategoryPicker({ filter = false } = {}) {
         <select class="select" id="category-results"></select>
       </div>
       ${[1, 2, 3].map((level) => `
-        <div class="field" data-category-field="${level}">
+        <div class="field">
           <label for="category-level-${level}">${['一级', '二级', '三级'][level - 1]}分类</label>
           <select class="select" id="category-level-${level}"></select>
         </div>
@@ -47,13 +47,17 @@ export function bindCategoryPicker(container, { initialId, filter = false, onCha
       const choices = index === 0 || parent ? categoryChildren(parent) : [];
       const previous = categoryById(parent);
       const canStop = filter || previous?.selectable;
-      const placeholder = index === 0 && filter ? '全部分类'
-        : index > 0 && canStop ? '保留上一级' : '请选择';
+      let placeholder = index === 0 && filter ? '全部分类' : '请选择';
+      if (index > 0 && !parent) {
+        placeholder = index === 1 ? '请先选一级分类' : '请先选二级分类';
+      } else if (index > 0 && !choices.length) {
+        placeholder = '该品类没有下一级';
+      } else if (index > 0 && canStop) {
+        placeholder = '保留上一级';
+      }
       select.innerHTML = options(choices, placeholder);
       select.value = selected[index] || '';
-      const field = select.closest('[data-category-field]');
-      field.hidden = !choices.length;
-      field.style.display = choices.length ? '' : 'none';
+      select.disabled = !choices.length;
     });
     const category = categoryById(selected.at(-1));
     accepted.value = filter || category?.selectable ? (category?.id ?? '') : '';
