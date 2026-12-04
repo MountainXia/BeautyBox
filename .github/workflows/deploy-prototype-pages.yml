@@ -1,4 +1,4 @@
-name: Deploy TASK02 Prototype to GitHub Pages
+name: Deploy BeautyBox browser pages
 
 on:
   push:
@@ -26,10 +26,15 @@ jobs:
         id: pages
         uses: actions/configure-pages@v5
 
-      - name: Upload prototype directory artifact
+      - name: Build the Web trial beside the frozen prototype
+        run: |
+          node prototype/tests/run-tests.mjs
+          node scripts/build-web-trial.mjs "${{ runner.temp }}/beautybox-pages"
+
+      - name: Upload prototype and Web trial directory artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: prototype
+          path: ${{ runner.temp }}/beautybox-pages
 
   deploy:
     environment:

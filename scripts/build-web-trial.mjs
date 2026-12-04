@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+if (process.argv.length !== 3) throw new Error('Usage: node scripts/build-web-trial.mjs <new output directory>');
+const output = path.resolve(process.argv[2]);
+const trial = path.join(output, 'web-trial');
+const prototype = path.join(repo, 'prototype');
+await mkdir(output);
+await cp(prototype, output, { recursive: true });
+await mkdir(trial);
+for (const name of ['index.html', 'manifest.webmanifest', 'styles', 'assets', 'js']) {
+  await cp(path.join(prototype, name), path.join(trial, name), { recursive: true });
+}
+
+async function edit(file, replacements) {
+  const target = path.join(trial, file);
+  let source = await readFile(target, 'utf8');
+  for (const [from, to] of replacements) {
+    if (typeof from === 'string' ? !source.includes(from) : !from.test(source)) throw new Error(`${file}: missing source text ${from}`);
+    source = source.replace(from, to);
+  }
+  await writeFile(target, source);
+}
+
+await edit('index.html', [
+  ['交互原型（TASK 02）', '网页试用版'],
+  ['TASK 02 交互原型（仅本地模拟，非正式 iOS 工程）', '网页试用版'],
+  ['  <script type="module" src="./js/app.js', '  <script type="module" src="./offline.js"></script>\n  <script type="module" src="./js/app.js'],
+]);
+
+const manifestPath = path.join(trial, 'manifest.webmanifest');
+const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+Object.assign(manifest, { id: './', start_url: './', scope: './', name: '妆匣 BeautyBox 网页试用版' });
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+
+await edit('js/store.js', [
+  ["'beautybox_prototype_v1'", "'beautybox_web_trial_v1'"],
+  ['const seed = this.normalizeState(createSeedData());\n    this.saveRawState(seed);', 'const seed = this.normalizeState(createEmptyState());\n    seed.settings.onboardingDismissed = false;\n    this.saveRawState(seed);'],
+  ['BeautyBox 浏览器交互原型导出（模拟业务数据，非原生 SQLite）', 'BeautyBox 网页试用版记录导出（不含照片）'],
+]);
+await edit('js/assets.js', [["'beautybox_prototype_media'", "'beautybox_web_trial_media'"]]);
+await edit('js/diagnostics.js', [["'beautybox_prototype_diag_v1'", "'beautybox_web_trial_diag_v1'"]]);
+await edit('js/app.js', [
+  ['• 本网页为 <strong>TASK 02 浏览器交互原型</strong>：模拟数据保存在 <code>localStorage</code>，您选中的照片保存在 <code>IndexedDB</code>，与正式 iOS 原生工程隔离。', '• 网页试用记录和照片保存在当前设备的浏览器中，与旧原型分开。完整备份和恢复尚未接入，请先使用测试资料。<br/>\n            • 可在 iPhone 的 Safari 中添加到主屏幕。首次打开请保持联网，之后可断网使用。'],
+]);
+await edit('js/views/homeView.js', [
+  [/            <button[^\n]+data-home-go-me="1">恢复演示数据<\/button>\n/, ''],
+]);
+await edit('js/views/meView.js', [
+  [/      \$\{renderSection\(\{\n        id: 'sub',[\s\S]*?(?=      \$\{renderSection\(\{\n        id: 'privacy',)/, ''],
+  [/      \$\{renderSection\(\{\n        id: 'reset',[\s\S]*?(?=    <\/div>\n  `;)/, ''],
+  [/            <div style="margin-top:4px;">最近模拟备份：[\s\S]*?<\/div>/, '            <div>完整备份及恢复尚未接入。JSON 和 CSV 导出不含照片。</div>'],
+  [/            <button[^\n]+id="me-mock-backup"[^\n]+\n[^\n]+id="me-mock-restore"[^\n]+\n[^\n]+id="me-icloud-info"[^\n]+\n/, ''],
+  ['浏览器原型业务数据存 <code>localStorage</code>，照片以 <code>Blob</code> 存 <code>IndexedDB</code>；正式 iOS 版保存在 App 私有沙盒（SQLite + GRDB）。', '网页资料与照片保存在当前设备的浏览器中。清除网站数据会影响试用记录。'],
+  ["badge: '100% 离线'", "badge: '本机存储'"],
+  ['beautybox-prototype-${Date.now()}', 'beautybox-web-trial-${Date.now()}'],
+  ['已导出模拟业务数据 JSON', '已导出 JSON 记录（不含照片）'],
+]);
+
+await cp(path.join(repo, 'web-trial/offline.js'), path.join(trial, 'offline.js'));
+const walker = async (dir) => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  return (await Promise.all(entries.map((entry) => {
+    const file = path.join(dir, entry.name);
+    return entry.isDirectory() ? walker(file) : [file];
+  }))).flat();
+};
+const worker = await readFile(path.join(repo, 'web-trial/sw.js'), 'utf8');
+const files = (await walker(trial)).sort();
+const assets = files.map((file) => './' + path.relative(trial, file).split(path.sep).join('/'));
+const hash = createHash('sha256').update(worker);
+for (const [index, file] of files.entries()) {
+  hash.update(assets[index]).update('\0').update(await readFile(file)).update('\0');
+}
+await writeFile(path.join(trial, 'sw.js'), worker
+  .replace('__BUILD_VERSION__', hash.digest('hex').slice(0, 16))
+  .replace('__PRECACHE_ASSETS__', JSON.stringify(assets)));
+console.log(`Prepared ${trial} (${assets.length} offline files)`);
