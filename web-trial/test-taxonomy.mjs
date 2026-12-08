@@ -16,6 +16,11 @@ try {
     suggestedSpecificationUnit,
   } = await load('taxonomy.js');
   const { PrototypeStore, STORAGE_KEY, CATEGORY_SUBCATEGORIES, parseSpecificationParts } = await load('js/store.js');
+  const { renderCategoryPicker } = await load('category-picker.js');
+  const productPicker = renderCategoryPicker();
+  assert.doesNotMatch(productPicker, /搜索品类|id="category-query"/);
+  for (const level of [1, 2, 3]) assert.ok(productPicker.includes(`id="category-level-${level}"`));
+  assert.match(renderCategoryPicker({ filter: true }), /搜索品类/);
   const id = (code) => categories.find((category) => category.code === code).id;
   const makeup = id('L1_MAKEUP');
   const base = id('L2_MK_BASE');

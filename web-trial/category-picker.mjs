@@ -6,14 +6,14 @@ export function renderCategoryPicker({ filter = false } = {}) {
     <fieldset class="stack-sm" style="min-inline-size:0;margin:0;padding:0;border:0;"
       aria-label="${filter ? '筛选品类' : '选择产品分类'}" data-category-picker>
       <input type="hidden" name="categoryId">
-      <div class="field">
+      ${filter ? `<div class="field">
         <label for="category-query">搜索品类</label>
         <input class="input" id="category-query" type="search" placeholder="例如：唇泥、气垫、指缘油" autocomplete="off">
       </div>
       <div data-category-results hidden>
         <label for="category-results">搜索结果</label>
         <select class="select" id="category-results"></select>
-      </div>
+      </div>` : ''}
       ${[1, 2, 3].map((level) => `
         <div class="field">
           <label for="category-level-${level}">${['一级', '二级', '三级'][level - 1]}分类</label>
@@ -75,15 +75,18 @@ export function bindCategoryPicker(container, { initialId, filter = false, onCha
     select.addEventListener('change', () => {
       selected.splice(index);
       if (select.value) selected.push(select.value);
-      clearSearch();
+      if (filter) clearSearch();
       syncSelection();
       onChange?.(accepted.value);
     });
   });
+  syncSelection();
+  if (!filter) return;
+
   query.addEventListener('input', () => {
     const term = query.value.trim();
     results.parentElement.hidden = !term;
-    const matches = term ? searchCategories(term, { selectableOnly: !filter }) : [];
+    const matches = term ? searchCategories(term, { selectableOnly: false }) : [];
     results.innerHTML = options(matches, matches.length ? '请选择匹配品类' : '未找到匹配品类',
       (category) => categoryLabel(category.id));
   });
@@ -92,8 +95,6 @@ export function bindCategoryPicker(container, { initialId, filter = false, onCha
     selected.splice(0, selected.length, ...categoryPath(results.value).map(({ id }) => id));
     clearSearch();
     syncSelection();
-    onChange?.(accepted.value);
   });
   picker.querySelector('[data-category-apply]')?.addEventListener('click', () => onApply(accepted.value || 'all'));
-  syncSelection();
 }
