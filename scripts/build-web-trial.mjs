@@ -84,4 +84,6 @@ for (const [index, file] of files.entries()) {
 await writeFile(path.join(trial, 'sw.js'), worker
   .replace('__BUILD_VERSION__', hash.digest('hex').slice(0, 16))
   .replace('__PRECACHE_ASSETS__', JSON.stringify(assets)));
+// Keep the recovery page outside the pre-cache so an older worker can never serve it.
+await cp(path.join(repo, 'web-trial/update.html'), path.join(trial, 'update.html'));
 console.log(`Prepared ${trial} (${assets.length} offline files)`);

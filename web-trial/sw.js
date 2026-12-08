@@ -11,6 +11,12 @@ self.addEventListener('install', (event) => {
   })());
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data === 'activate-web-update' && event.source?.url === new URL('update.html', scope).href) {
+    event.waitUntil(self.skipWaiting());
+  }
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();

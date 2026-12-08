@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>更新妆匣网页版</title>
+  <style>
+    body { max-width: 30rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui, sans-serif; }
+    button { min-height: 2.75rem; padding: 0 1rem; font: inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>更新妆匣网页版</h1>
+    <p>如果其他妆匣页面上有正在编辑的内容，请先保存。更新只替换网页文件。</p>
+    <button type="button" id="apply-update">更新并打开</button>
+    <p id="update-status" role="status"></p>
+    <a href="./">返回妆匣</a>
+  </main>
+  <script>
+    const button = document.querySelector('#apply-update');
+    const status = document.querySelector('#update-status');
+
+    function waitForState(worker, states) {
+      if (states.includes(worker.state)) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          worker.removeEventListener('statechange', check);
+          reject(new Error('等待更新超时'));
+        }, 30000);
+        function check() {
+          if (!states.includes(worker.state) && worker.state !== 'redundant') return;
+          clearTimeout(timer);
+          worker.removeEventListener('statechange', check);
+          if (worker.state === 'redundant') reject(new Error('浏览器未能安装更新'));
+          else resolve();
+        }
+        worker.addEventListener('statechange', check);
+        check();
+      });
+    }
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      status.textContent = '正在检查并下载新版…';
+      try {
+        if ('serviceWorker' in navigator) {
+          const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+          await registration.update();
+          if (registration.installing) {
+            await waitForState(registration.installing, ['installed', 'activating', 'activated']);
+          }
+          const waiting = registration.waiting;
+          if (waiting) {
+            waiting.postMessage('activate-web-update');
+            await waitForState(waiting, ['activated']);
+          } else if (registration.active) {
+            await waitForState(registration.active, ['activated']);
+          }
+        }
+        location.replace('./');
+      } catch {
+        status.textContent = '更新未完成。请保持联网并重试。';
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
