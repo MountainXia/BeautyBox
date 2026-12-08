@@ -8,6 +8,33 @@ const byCode = new Map(categories.map((category) => [category.code, category]));
 export const categoryById = (id) => byId.get(id);
 export const categoryChildren = (parentId = null) => categories.filter((category) => category.parentId === parentId);
 
+// Suggested package contents, independent of how inventory units are counted.
+const specificationGroups = {
+  ml: [
+    'L3_MK_BASE_FOUNDATION', 'L3_MK_BASE_PRIMER', 'L3_MK_CONCEALER_LIQUID', 'L3_MK_SETTING_SPRAY',
+    'L3_SK_CL_WATER', 'L3_SK_TN_TONER', 'L3_SK_TN_ESSENCE_WATER', 'L3_SK_TN_MIST',
+    'L3_SK_SR_ESSENCE', 'L3_SK_SR_AMPOULE', 'L3_SK_SR_OIL', 'L3_SK_EC_LOTION',
+    'L2_FR_PERFUME', 'L2_FR_MIST', 'L3_FR_PF_SPRAY', 'L3_FR_PF_ROLL', 'L3_BD_LT_OIL',
+    'L3_NL_PL_REGULAR', 'L3_NL_PL_GEL', 'L3_NL_PL_BASE_TOP',
+  ],
+  g: [
+    'L3_MK_BASE_CREAM', 'L3_MK_BASE_CUSHION', 'L3_MK_CONCEALER_CREAM',
+    'L3_MK_SETTING_LOOSE', 'L3_MK_SETTING_PRESSED', 'L3_MK_LIP_STICK',
+    'L3_MK_LIP_TINTED_BALM', 'L3_MK_EYE_PALETTE', 'L3_MK_BLUSH_POWDER',
+    'L3_MK_CONTOUR_POWDER', 'L3_MK_HL_POWDER', 'L3_MK_OT_FACE_PALETTE', 'L2_FR_SOLID',
+    'L3_SK_EC_CREAM', 'L3_SK_MK_WASH', 'L3_SK_MK_SLEEP', 'L3_BD_CR_HAND',
+    'L3_BD_CR_FOOT', 'L3_BD_CR_NECK', 'L3_HR_ST_WAX',
+  ],
+  片: ['L3_SK_MK_SHEET', 'L3_SK_EY_PATCH', 'L2_LN_COSMETIC', 'L3_NL_TL_TIPS', 'L3_TL_OT_BLOTTING'],
+};
+
+const specificationSuggestions = new Map(Object.entries(specificationGroups)
+  .flatMap(([unit, codes]) => codes.map((code) => [code, unit])));
+
+export function suggestedSpecificationUnit(categoryId) {
+  return specificationSuggestions.get(categoryById(categoryId)?.code) ?? '';
+}
+
 export function categoryPath(id) {
   const path = [];
   for (let category = categoryById(id); category; category = categoryById(category.parentId)) {

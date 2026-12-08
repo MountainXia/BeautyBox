@@ -11,8 +11,11 @@ try {
   await cp(path.join(site, 'web-trial'), temp, { recursive: true });
   await writeFile(path.join(temp, 'package.json'), '{"type":"module"}');
   const load = (name) => import(pathToFileURL(path.join(temp, name)));
-  const { categories, categoryPath, categoryLabel, matchesCategory, searchCategories, migrateProductCategory } = await load('taxonomy.js');
-  const { PrototypeStore, STORAGE_KEY, CATEGORY_SUBCATEGORIES } = await load('js/store.js');
+  const {
+    categories, categoryPath, categoryLabel, matchesCategory, searchCategories, migrateProductCategory,
+    suggestedSpecificationUnit,
+  } = await load('taxonomy.js');
+  const { PrototypeStore, STORAGE_KEY, CATEGORY_SUBCATEGORIES, parseSpecificationParts } = await load('js/store.js');
   const id = (code) => categories.find((category) => category.code === code).id;
   const makeup = id('L1_MAKEUP');
   const base = id('L2_MK_BASE');
@@ -29,6 +32,14 @@ try {
   assert.ok(!matchesCategory(foundation, blush));
   assert.ok(searchCategories('彩妆 唇泥').some((category) => category.code === 'L3_MK_LIP_MUD'));
   assert.ok(searchCategories('指缘油').some((category) => category.level === 3));
+  assert.equal(suggestedSpecificationUnit(foundation), 'ml');
+  assert.equal(suggestedSpecificationUnit(id('L3_MK_SETTING_LOOSE')), 'g');
+  assert.equal(suggestedSpecificationUnit(id('L3_SK_MK_SHEET')), '片');
+  assert.equal(suggestedSpecificationUnit(lens), '片');
+  assert.equal(categories.find((category) => category.id === lens).defaultUnit, '盒');
+  assert.equal(suggestedSpecificationUnit(blush), '');
+  assert.equal(suggestedSpecificationUnit(''), '');
+  assert.deepEqual(parseSpecificationParts('10片'), { value: '10', unit: '片', customUnit: '' });
 
   for (const [categoryId, children] of Object.entries(CATEGORY_SUBCATEGORIES)) {
     for (const { id: subCategoryId } of children) {
