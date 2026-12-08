@@ -15,7 +15,7 @@
     <p>如果其他妆匣页面上有正在编辑的内容，请先保存。更新只替换网页文件。</p>
     <button type="button" id="apply-update">更新并打开</button>
     <p id="update-status" role="status"></p>
-    <a href="./">返回妆匣</a>
+    <a href="./live.html">打开妆匣</a>
   </main>
   <script>
     const button = document.querySelector('#apply-update');
@@ -58,7 +58,7 @@
             await waitForState(registration.active, ['activated']);
           }
         }
-        location.replace('./');
+        location.replace('./live.html');
       } catch {
         status.textContent = '更新未完成。请保持联网并重试。';
         button.disabled = false;

@@ -35,7 +35,7 @@ await edit('index.html', [
 
 const manifestPath = path.join(trial, 'manifest.webmanifest');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-Object.assign(manifest, { id: './', start_url: './', scope: './', name: '妆匣 BeautyBox 网页版' });
+Object.assign(manifest, { id: './', start_url: './live.html', scope: './', name: '妆匣 BeautyBox 网页版' });
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
 await edit('js/store.js', [
@@ -83,9 +83,26 @@ const hash = createHash('sha256').update(worker);
 for (const [index, file] of files.entries()) {
   hash.update(assets[index]).update('\0').update(await readFile(file)).update('\0');
 }
+const version = hash.digest('hex').slice(0, 16);
+const release = `releases/${version}`;
+const runtimeAssets = assets.filter((asset) => asset !== './index.html' && asset !== './manifest.webmanifest');
+for (const asset of runtimeAssets) {
+  const target = path.join(trial, release, asset);
+  await mkdir(path.dirname(target), { recursive: true });
+  await cp(path.join(trial, asset), target);
+}
+const html = await readFile(path.join(trial, 'index.html'), 'utf8');
+await writeFile(path.join(trial, 'live.html'), html
+  .replace(/((?:href|src)="\.\/)(?=(?:assets\/|styles\/|js\/|offline\.js))/g, `$1${release}/`));
+const offlineAssets = [
+  './live.html',
+  './manifest.webmanifest',
+  ...manifest.icons.map(({ src }) => src),
+  ...runtimeAssets.map((asset) => `./${release}/${asset.slice(2)}`),
+];
 await writeFile(path.join(trial, 'sw.js'), worker
-  .replace('__BUILD_VERSION__', hash.digest('hex').slice(0, 16))
-  .replace('__PRECACHE_ASSETS__', JSON.stringify(assets)));
+  .replaceAll('__BUILD_VERSION__', version)
+  .replace('__PRECACHE_ASSETS__', JSON.stringify(offlineAssets)));
 // Keep the recovery page outside the pre-cache so an older worker can never serve it.
 await cp(path.join(repo, 'web-trial/update.html'), path.join(trial, 'update.html'));
-console.log(`Prepared ${trial} (${assets.length} offline files)`);
+console.log(`Prepared ${trial} (${offlineAssets.length} offline files)`);
