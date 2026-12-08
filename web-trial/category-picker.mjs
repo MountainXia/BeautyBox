@@ -3,8 +3,8 @@ import { categoryById, categoryChildren, categoryLabel, categoryPath, searchCate
 
 export function renderCategoryPicker({ filter = false } = {}) {
   return `
-    <fieldset class="stack-sm" style="min-inline-size:0;margin:0;padding:0;border:0;" data-category-picker>
-      <legend>${filter ? '筛选品类' : '产品品类（必填）'}</legend>
+    <fieldset class="stack-sm" style="min-inline-size:0;margin:0;padding:0;border:0;"
+      aria-label="${filter ? '筛选品类' : '选择产品分类'}" data-category-picker>
       <input type="hidden" name="categoryId">
       <div class="field">
         <label for="category-query">搜索品类</label>
