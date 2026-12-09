@@ -170,18 +170,6 @@ struct ProductEditor: View {
                     TextField("色号（选填）", text: $draft.shade).accessibilityIdentifier("productShade")
                     TextField(suggestedName, text: $draft.name)
                         .accessibilityLabel("产品名称").accessibilityIdentifier("productName")
-                    TextField("单件规格（选填）", text: $draft.specValue)
-                        .keyboardType(.decimalPad).accessibilityIdentifier("productSpecValue")
-                    Picker("规格单位", selection: $draft.specUnit) {
-                        Text("不填").tag(nil as SpecUnit?)
-                        ForEach(SpecUnit.allCases, id: \.self) { unit in
-                            Text(unit.rawValue).tag(Optional(unit))
-                        }
-                    }
-                    .accessibilityIdentifier("productSpecUnit")
-                    if draft.specUnit == .other {
-                        TextField("自定义规格单位", text: $draft.customSpecUnit)
-                    }
                     if let category = model.categories.first(where: { $0.id == draft.categoryID }),
                        (try? category.toDomainMeta().isLensCategory) == true {
                         Picker("更换周期", selection: $draft.cycle) {
@@ -217,6 +205,20 @@ struct ProductEditor: View {
                         if dateConflict {
                             Text("开封日期不能早于生产日期。").foregroundStyle(.red)
                         }
+                    }
+                }
+                Section("单件规格（选填）") {
+                    TextField("规格数值", text: $draft.specValue)
+                        .keyboardType(.decimalPad).accessibilityIdentifier("productSpecValue")
+                    Picker("规格单位", selection: $draft.specUnit) {
+                        Text("不填").tag(nil as SpecUnit?)
+                        ForEach(SpecUnit.allCases, id: \.self) { unit in
+                            Text(unit.rawValue).tag(Optional(unit))
+                        }
+                    }
+                    .accessibilityIdentifier("productSpecUnit")
+                    if draft.specUnit == .other {
+                        TextField("自定义规格单位", text: $draft.customSpecUnit)
                     }
                 }
                 if let failure { Text(failure).foregroundStyle(.red) }
