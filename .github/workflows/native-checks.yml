@@ -1,7 +1,7 @@
 name: BeautyBox native checks
 on:
   push:
-    branches: ['codex/native-core']
+    branches: ['codex/native-core', 'codex/app-review-fixes']
   workflow_dispatch:
     inputs:
       simulator:
