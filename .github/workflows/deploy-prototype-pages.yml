@@ -32,6 +32,7 @@ jobs:
           node web-trial/test-data-export.mjs
           node scripts/build-web-trial.mjs "${{ runner.temp }}/beautybox-pages"
           node web-trial/test-taxonomy.mjs "${{ runner.temp }}/beautybox-pages"
+          node web-trial/test-expiry.mjs "${{ runner.temp }}/beautybox-pages"
 
       - name: Upload prototype and Web app directory artifact
         uses: actions/upload-pages-artifact@v4
