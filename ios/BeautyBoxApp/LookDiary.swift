@@ -290,11 +290,11 @@ private struct LookPhotoSection: View {
             .disabled(importing)
             .accessibilityIdentifier("pickLookDetailPhotos")
             CameraPhotoButton(title: "拍摄主照") { bytes in
-                importPhotos(main: true) { [bytes] }
+                importPhotos(main: true) { [try await media.preparePhoto(bytes)] }
             }
             .disabled(importing)
             CameraPhotoButton(title: "拍摄细节照") { bytes in
-                importPhotos(main: false) { [bytes] }
+                importPhotos(main: false) { [try await media.preparePhoto(bytes)] }
             }
             .disabled(importing)
             if importing { ProgressView("正在导入照片") }
@@ -328,25 +328,25 @@ private struct LookPhotoSection: View {
         catch { failure = error.localizedDescription }
     }
 
-    private func load(_ selections: [PhotosPickerItem]) async throws -> [Data] {
-        var images: [Data] = []
+    private func load(_ selections: [PhotosPickerItem]) async throws -> [PreparedPhoto] {
+        var images: [PreparedPhoto] = []
         for selection in selections {
             guard let bytes = try await selection.loadTransferable(type: Data.self) else {
                 throw ProductMediaError.invalidImage
             }
-            images.append(bytes)
+            images.append(try await media.preparePhoto(bytes))
         }
         return images
     }
 
-    private func importPhotos(main: Bool, load: @escaping () async throws -> [Data]) {
+    private func importPhotos(main: Bool, load: @escaping () async throws -> [PreparedPhoto]) {
         importing = true
         failure = nil
         Task {
             defer { importing = false; mainSelection = nil; detailSelection = [] }
             do {
                 let images = try await load()
-                try await media.addLookPhotos(lookID: lookID, imageData: images, main: main)
+                try await media.addLookPhotos(lookID: lookID, preparedPhotos: images, main: main)
                 await reload()
             } catch { failure = error.localizedDescription }
         }

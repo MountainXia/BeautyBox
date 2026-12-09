@@ -332,14 +332,17 @@ private struct SkinDiaryEditor: View {
         Task {
             defer { saving = false }
             do {
-                var imageData = capturedPhotos
+                var preparedPhotos: [PreparedPhoto] = []
+                for bytes in capturedPhotos {
+                    preparedPhotos.append(try await media.preparePhoto(bytes))
+                }
                 for photo in photos {
                     guard let bytes = try await photo.loadTransferable(type: Data.self) else { throw ProductMediaError.invalidImage }
-                    imageData.append(bytes)
+                    preparedPhotos.append(try await media.preparePhoto(bytes))
                 }
                 let input = try SkinDiaryInput(date: LocalCalendarDate.pureDate(from: date),
                                                tags: presets.filter { tags.contains($0) }, notes: notes)
-                try await media.addSkinDiary(input, imageData: imageData)
+                try await media.addSkinDiary(input, preparedPhotos: preparedPhotos)
                 await didSave()
                 dismiss()
             } catch { failure = error.localizedDescription }

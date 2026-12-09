@@ -25,6 +25,16 @@ public struct LookPhoto: Sendable, Identifiable {
     public let isMain: Bool
 }
 
+public struct PreparedPhoto: Sendable {
+    fileprivate let original: Data
+    fileprivate let thumbnail: Data
+
+    fileprivate init(original: Data, thumbnail: Data) {
+        self.original = original
+        self.thumbnail = thumbnail
+    }
+}
+
 public actor ProductMediaStore {
     private let database: BeautyBoxDatabase
     private let directory: URL
@@ -38,6 +48,11 @@ public actor ProductMediaStore {
     public func replaceCover(productId: String, imageData: Data) throws {
         let image = try prepareImage(imageData)
         try installCover(productId: productId, original: image.original, thumbnail: image.thumbnail)
+    }
+
+    public func preparePhoto(_ imageData: Data) throws -> PreparedPhoto {
+        let image = try prepareImage(imageData)
+        return PreparedPhoto(original: image.original, thumbnail: image.thumbnail)
     }
 
     private func prepareImage(_ imageData: Data) throws -> (original: Data, thumbnail: Data) {
@@ -82,6 +97,10 @@ public actor ProductMediaStore {
         try installLookPhotos(lookID: lookID, photos: imageData.map(prepareImage), main: main)
     }
 
+    public func addLookPhotos(lookID: String, preparedPhotos: [PreparedPhoto], main: Bool) throws {
+        try installLookPhotos(lookID: lookID, photos: preparedPhotos.map { ($0.original, $0.thumbnail) }, main: main)
+    }
+
     public func addWearReview(_ input: WearReviewInput, imageData: Data?) throws {
         try installWearReview(input, photo: imageData.map(prepareImage))
     }
@@ -107,6 +126,10 @@ public actor ProductMediaStore {
 
     public func addSkinDiary(_ input: SkinDiaryInput, imageData: [Data]) throws {
         try installSkinDiary(input, photos: imageData.map(prepareImage))
+    }
+
+    public func addSkinDiary(_ input: SkinDiaryInput, preparedPhotos: [PreparedPhoto]) throws {
+        try installSkinDiary(input, photos: preparedPhotos.map { ($0.original, $0.thumbnail) })
     }
 
     func installSkinDiary(_ input: SkinDiaryInput, photos: [(original: Data, thumbnail: Data)]) throws {
