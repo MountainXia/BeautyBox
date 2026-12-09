@@ -378,6 +378,9 @@ struct ProductDetail: View {
                         .accessibilityValue(held)
                         .accessibilityIdentifier("productHeldCount")
                     if let brand = entry.aggregate.brand { LabeledContent("品牌", value: brand.name) }
+                    if let spec = entry.aggregate.product.spec {
+                        LabeledContent("单件规格", value: spec.displayText)
+                    }
                     if let shade = entry.aggregate.product.shade {
                         LabeledContent("色号", value: shade)
                             .accessibilityElement(children: .ignore)

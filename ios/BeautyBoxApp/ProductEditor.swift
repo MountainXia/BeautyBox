@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import BeautyBoxCore
 import BeautyBoxPersistence
@@ -10,6 +11,9 @@ struct ProductDraft: Sendable {
     var brand: String
     var shade: String
     var name: String
+    var specValue: String
+    var specUnit: SpecUnit?
+    var customSpecUnit: String
     var price: String
     var currency: CurrencyCode
     var initialStatus: LifecycleStatus
@@ -29,6 +33,9 @@ struct ProductDraft: Sendable {
         brand = product?.brandName ?? ""
         shade = product?.shade ?? ""
         name = product?.isCustomName == true ? product?.name ?? "" : ""
+        specValue = product?.spec?.value?.description ?? ""
+        specUnit = product?.spec?.unit
+        customSpecUnit = product?.spec?.customUnit ?? ""
         price = item?.item.purchasePrice?.decimalString ?? ""
         self.currency = item.flatMap { try? CurrencyCode.parse($0.record.currencyCode) } ?? currency
         initialStatus = item?.item.lifecycleStatus ?? .unrecorded
@@ -59,13 +66,14 @@ struct ProductDraft: Sendable {
 
         let trimmed = price.trimmingCharacters(in: .whitespacesAndNewlines)
         let amount = trimmed.isEmpty ? nil : try MoneyCalculator.parse(decimalString: trimmed, currency: currency)
+        let spec = try productSpec()
         let dates = try expiryDates()
         let shelf = try positiveMonths(shelfMonths, label: "未开封保质期")
         let pao = try positiveMonths(paoMonths, label: "开封后使用期限")
         if let existing {
             let input = UpdateProductInput(brandName: brand, categoryId: categoryID, editedName: name,
                                            explicitRefreshNameToSuggested: existing.product.isCustomName && name.isEmpty,
-                                           shade: shade, spec: existing.product.spec, lensProfile: profile,
+                                           shade: shade, spec: spec, lensProfile: profile,
                                            notesPrivate: existing.notesPrivate, categoryAttrsSchemaVer: existing.categoryAttrsSchemaVer,
                                            categoryAttrsJson: existing.categoryAttrsJson)
             if let original {
@@ -83,13 +91,38 @@ struct ProductDraft: Sendable {
             }
         } else {
             let product = CreateProductInput(id: productID, brandName: brand, categoryId: categoryID,
-                                             editedName: name, shade: shade, lensProfile: profile)
+                                             editedName: name, shade: shade, spec: spec, lensProfile: profile)
             let item = try ProductItem(id: UUID().uuidString.lowercased(), productId: productID, purchasePrice: amount,
                                        lifecycleStatus: initialStatus, manufactureDate: dates.manufactured,
                                        unopenedShelfMonths: shelf, packagingExpDate: dates.packaging,
                                        openedDate: dates.opened, paoMonths: pao)
             _ = try repo.createProduct(product, firstItem: CreateProductItemInput(item: item, defaultCurrency: currency), today: today)
         }
+    }
+
+    private func productSpec() throws -> ProductSpec? {
+        let saved = entry?.aggregate.product.spec
+        if specValue == (saved?.value?.description ?? ""), specUnit == saved?.unit,
+           customSpecUnit == (saved?.customUnit ?? "") {
+            return saved
+        }
+
+        let raw = specValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let specUnit else {
+            guard raw.isEmpty else { throw ProductDraftError.missingSpecUnit }
+            return nil
+        }
+        guard !raw.isEmpty else {
+            return ProductSpec(value: nil, unit: specUnit, customUnit: customSpecUnit)
+        }
+
+        let separator = Locale.current.decimalSeparator ?? "."
+        let canonical = raw.replacingOccurrences(of: separator, with: ".")
+        guard canonical.range(of: #"^[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil,
+              let value = Decimal(string: canonical, locale: Locale(identifier: "en_US_POSIX")), value > 0 else {
+            throw ProductDraftError.invalidSpecValue
+        }
+        return ProductSpec(value: value, unit: specUnit, customUnit: customSpecUnit)
     }
 
     func expiryDates() throws -> (manufactured: PureDate?, packaging: PureDate?, opened: PureDate?) {
@@ -137,6 +170,18 @@ struct ProductEditor: View {
                     TextField("色号（选填）", text: $draft.shade).accessibilityIdentifier("productShade")
                     TextField(suggestedName, text: $draft.name)
                         .accessibilityLabel("产品名称").accessibilityIdentifier("productName")
+                    TextField("单件规格（选填）", text: $draft.specValue)
+                        .keyboardType(.decimalPad).accessibilityIdentifier("productSpecValue")
+                    Picker("规格单位", selection: $draft.specUnit) {
+                        Text("不填").tag(nil as SpecUnit?)
+                        ForEach(SpecUnit.allCases, id: \.self) { unit in
+                            Text(unit.rawValue).tag(Optional(unit))
+                        }
+                    }
+                    .accessibilityIdentifier("productSpecUnit")
+                    if draft.specUnit == .other {
+                        TextField("自定义规格单位", text: $draft.customSpecUnit)
+                    }
                     if let category = model.categories.first(where: { $0.id == draft.categoryID }),
                        (try? category.toDomainMeta().isLensCategory) == true {
                         Picker("更换周期", selection: $draft.cycle) {
@@ -240,10 +285,14 @@ private struct CategorySelector: View {
 private enum ProductDraftError: LocalizedError {
     case wouldRemoveLensProfile
     case invalidMonths(String)
+    case invalidSpecValue
+    case missingSpecUnit
 
     var errorDescription: String? {
         switch self {
         case .wouldRemoveLensProfile: "这次修改会清除已有美瞳档案。请保留美瞳品类和更换周期。"
+        case .invalidSpecValue: "单件规格请输入大于零的数字。"
+        case .missingSpecUnit: "请为填写的单件规格选择单位。"
         case let .invalidMonths(label): "\(label)请输入正整数月数。"
         }
     }

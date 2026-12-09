@@ -89,8 +89,23 @@ public struct ProductSpec: Equatable, Hashable, Codable, Sendable {
     public let value: Decimal?
     public let unit: SpecUnit
 
-    public init(value: Decimal?, unit: SpecUnit) {
+    public let customUnit: String?
+
+    public var displayUnit: String { customUnit ?? unit.rawValue }
+
+    public var displayText: String {
+        (value?.description ?? "") + displayUnit
+    }
+
+    public init(value: Decimal?, unit: SpecUnit, customUnit: String? = nil) {
         self.value = value
-        self.unit = unit
+        let custom = customUnit?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if unit == .other, let custom, !custom.isEmpty {
+            self.unit = SpecUnit(rawValue: custom) ?? .other
+            self.customUnit = SpecUnit(rawValue: custom) == nil ? custom : nil
+        } else {
+            self.unit = unit
+            self.customUnit = nil
+        }
     }
 }

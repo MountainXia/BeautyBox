@@ -140,7 +140,7 @@ public final class GRDBProductRepository: ProductRepository, Sendable {
             name: nameResolution.name,
             isCustomName: nameResolution.isCustomName,
             specValue: input.spec?.value?.description,
-            specUnit: input.spec?.unit.rawValue,
+            specUnit: input.spec?.displayUnit,
             shade: input.shade?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : input.shade?.trimmingCharacters(in: .whitespacesAndNewlines),
             categoryAttrsSchemaVer: input.categoryAttrsSchemaVer,
             categoryAttrsJson: input.categoryAttrsJson,
@@ -235,7 +235,7 @@ public final class GRDBProductRepository: ProductRepository, Sendable {
         existing.name = nameResolution.name
         existing.isCustomName = nameResolution.isCustomName
         existing.specValue = input.spec?.value?.description
-        existing.specUnit = input.spec?.unit.rawValue
+        existing.specUnit = input.spec?.displayUnit
         existing.shade = input.shade?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : input.shade?.trimmingCharacters(in: .whitespacesAndNewlines)
         existing.categoryAttrsSchemaVer = input.categoryAttrsSchemaVer
         existing.categoryAttrsJson = input.categoryAttrsJson
@@ -422,9 +422,9 @@ public final class GRDBProductRepository: ProductRepository, Sendable {
 
         let spec: ProductSpec?
         if let unitRaw = productRecord.specUnit {
-            let unit = SpecUnit(rawValue: unitRaw) ?? .other
+            let unit = SpecUnit(rawValue: unitRaw)
             let decValue = productRecord.specValue.flatMap { Decimal(string: $0) }
-            spec = ProductSpec(value: decValue, unit: unit)
+            spec = ProductSpec(value: decValue, unit: unit ?? .other, customUnit: unit == nil ? unitRaw : nil)
         } else {
             spec = nil
         }

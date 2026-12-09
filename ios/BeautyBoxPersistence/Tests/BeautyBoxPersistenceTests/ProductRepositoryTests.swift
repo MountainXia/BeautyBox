@@ -218,6 +218,28 @@ struct AtomicProductFormTests {
         #expect(stored.lastUsedAt == "2026-11-30T08:20:30Z")
     }
 
+    @Test("自定义单件规格使用现有字段新增、编辑和重开读回")
+    func customSpecSurvivesEditsAndReopen() throws {
+        let (directory, path) = try TestSupport.makeTempSQLitePath()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let id = "item-spec"
+        let initial = ProductSpec(value: 2, unit: .other, customUnit: " 瓶/套 ")
+        let updated = ProductSpec(value: 3, unit: .other, customUnit: "片/盒")
+        do {
+            let db = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+            let products = GRDBProductRepository(database: db)
+            let created = try products.createProduct(.init(id: id, categoryId: category, spec: initial))
+            #expect(created.product.spec?.displayText == "2瓶/套")
+            #expect(!created.product.name.contains("瓶/套"))
+            _ = try products.updateProduct(id: id, input: .init(categoryId: category, spec: updated))
+        }
+        let db = try BeautyBoxDatabase.openV1(atPath: path, databaseDirectory: TestSupport.databaseDirectoryURL)
+        let persisted = try GRDBProductRepository(database: db).fetchProduct(id: id)
+        #expect(persisted?.product.spec == updated)
+        #expect(persisted?.product.spec?.displayText == "3片/盒")
+        #expect(persisted?.activeItemCount == 0)
+    }
+
     @Test("表单原子保存原始效期输入，日期冲突回滚且重开仍保留原值")
     func expiryInputsSurviveReopen() throws {
         let (directory, path) = try TestSupport.makeTempSQLitePath()

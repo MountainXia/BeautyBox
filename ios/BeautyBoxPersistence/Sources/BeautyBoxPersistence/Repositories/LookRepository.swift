@@ -410,11 +410,7 @@ public final class GRDBLookRepository: LookRepository, Sendable {
         }
 
         if let spec = product.spec {
-            if let val = spec.value {
-                parts.append("\(val.description)\(spec.unit.rawValue)")
-            } else {
-                parts.append(spec.unit.rawValue)
-            }
+            parts.append(spec.displayText)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
