@@ -35,6 +35,9 @@ struct DataToolsView: View {
                 Button("从备份文件恢复") { picker = .open }
                     .disabled(restoreScheduled)
                     .accessibilityIdentifier("importLocalBackup")
+                Text("完整备份包含库存、日记、私人备注和照片。请保存在你信任的位置。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 if safetyAvailable {
                     Button("恢复上一次本机安全点") { confirmation = .safetyPoint }
                         .disabled(restoreScheduled)
@@ -46,6 +49,9 @@ struct DataToolsView: View {
                     .accessibilityIdentifier("exportDataJSON")
                 Button("导出 CSV 表格 ZIP") { prepareExport(.csvZIP) }
                 Button("导出照片 ZIP") { prepareExport(.photoZIP) }
+                Text("JSON 和 CSV 包含文字记录及私人备注。照片 ZIP 包含保存过的照片。保存后，请留意文件接收方和共享权限。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             if busy { ProgressView("正在处理文件") }
             if let message { Text(message).accessibilityIdentifier("dataToolsStatus") }
