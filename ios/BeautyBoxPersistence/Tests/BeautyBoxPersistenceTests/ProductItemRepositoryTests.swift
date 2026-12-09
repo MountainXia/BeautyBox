@@ -88,6 +88,36 @@ struct ProductItemRepositoryTests {
         #expect(try products.fetchProduct(id: productID)?.activeItemCount == 2)
     }
 
+    @Test("库存批量读取保留同款排序并跳过已删除的实物和归档产品")
+    func inventoryBatchMatchesPerProductOrderAndVisibility() throws {
+        let v1 = try SQLMigrationLoader.loadV1Migration(databaseDirectory: TestSupport.databaseDirectoryURL)
+        let db = try BeautyBoxDatabase.openInMemory(migrations: [v1])
+        let products = GRDBProductRepository(database: db)
+        let items = GRDBProductItemRepository(database: db)
+        let today = d("2026-11-27")
+        let now = "2026-11-27T10:00:00Z"
+
+        for id in ["visible", "archived", "deleted"] {
+            _ = try products.createProduct(CreateProductInput(id: id, categoryId: "cat-seed-l3_mk_lip_stick"))
+            let first = try ProductItem(id: "z-\(id)", productId: id)
+            let second = try ProductItem(id: "a-\(id)", productId: id)
+            let removed = try ProductItem(id: "removed-\(id)", productId: id)
+            _ = try items.createItemsBatch([first, second, removed].map { CreateProductItemInput(item: $0) },
+                                           today: today, nowISO: now)
+        }
+        let trash = GRDBTrashRepository(database: db)
+        _ = try trash.softDeleteProductItem(id: "removed-visible")
+        _ = try trash.softDeleteProduct(id: "deleted")
+        try db.write { db in
+            try db.execute(sql: "UPDATE products SET archived_at = ? WHERE id = 'archived'", arguments: [now])
+        }
+
+        let grouped = try items.listInventoryItems()
+        #expect(Set(grouped.keys) == ["visible"])
+        #expect(grouped["visible"]?.map(\.id) == ["z-visible", "a-visible"])
+        #expect(grouped["visible"] == (try items.listItems(productId: "visible")))
+    }
+
     @Test("多币种精确存取与分组聚合，原子批量建盒失败整体回滚，重开磁盘库完全保真")
     func multiCurrencyBatchRollbackAndReopenIntegrity() throws {
         let (dir, dbPath) = try TestSupport.makeTempSQLitePath(prefix: "items_persist")

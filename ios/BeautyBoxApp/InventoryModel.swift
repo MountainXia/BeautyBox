@@ -92,8 +92,9 @@ final class InventoryModel {
             let products = GRDBProductRepository(database: db)
             let items = GRDBProductItemRepository(database: db)
             let today = try InventoryModel.today()
+            let itemsByProduct = try items.listInventoryItems()
             let entries = try products.listActiveProducts().map { aggregate in
-                let owned = try items.listItems(productId: aggregate.product.id).map { record in
+                let owned = try itemsByProduct[aggregate.product.id, default: []].map { record in
                     let item = try record.toDomainItem()
                     return OwnedItem(record: record, item: item,
                                      expiry: try items.evaluateExpiry(for: item, aggregate: aggregate, today: today))

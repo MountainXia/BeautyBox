@@ -92,6 +92,19 @@ public final class GRDBProductItemRepository: ProductItemRepository, Sendable {
         }
     }
 
+    public func listInventoryItems() throws -> [String: [ProductItemRecord]] {
+        try database.read { db in
+            let records = try ProductItemRecord.fetchAll(db, sql: """
+                SELECT i.*
+                FROM product_items i
+                JOIN products p ON p.id = i.product_id
+                WHERE p.deleted_at IS NULL AND p.archived_at IS NULL AND i.deleted_at IS NULL
+                ORDER BY i.product_id, i.created_at, i.rowid;
+                """)
+            return Dictionary(grouping: records, by: \.productId)
+        }
+    }
+
     public func updateItem(
         _ item: ProductItem,
         acquireChannel: String? = nil,
