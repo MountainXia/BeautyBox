@@ -13,6 +13,8 @@ const trial = path.join(output, 'web-trial');
 const prototype = path.join(repo, 'prototype');
 await mkdir(output);
 await cp(prototype, output, { recursive: true });
+await cp(prototype, path.join(output, 'prototype'), { recursive: true });
+await cp(path.join(repo, 'web-trial/entry.html'), path.join(output, 'index.html'));
 await mkdir(trial);
 for (const name of ['index.html', 'manifest.webmanifest', 'styles', 'assets', 'js']) {
   await cp(path.join(prototype, name), path.join(trial, name), { recursive: true });

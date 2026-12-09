@@ -1,6 +1,6 @@
 # 妆匣网页版
 
-网页版入口为 <https://mountainxia.github.io/BeautyBox/web-trial/live.html>。同一浏览器继续使用原有记录和照片。联网刷新先取线上页面，每个版本使用自己的脚本和样式地址；断网打开已经保存的版本。构建入口为 `node scripts/build-web-trial.mjs <新的输出目录>`，站点根目录继续提供冻结原型。GitHub Pages 从 `test/task02-prototype` 分支发布。
+网页版入口为 <https://mountainxia.github.io/BeautyBox/>，自动打开 <https://mountainxia.github.io/BeautyBox/web-trial/live.html>。同一浏览器继续使用已有的网页版记录和照片。联网刷新先取线上页面，每个版本使用自己的脚本和样式地址；断网直接打开已缓存的应用页。冻结原型可以在 <https://mountainxia.github.io/BeautyBox/prototype/> 打开，沿用原型自己的存储。构建入口为 `node scripts/build-web-trial.mjs <新的输出目录>`，GitHub Pages 从 `test/task02-prototype` 分支发布。
 
 以原生 V3-19 `57f056f` 的界面及业务代码为对照。网页版复用首页、妆匣、妆容与持妆、日常和回收站的可运行流程，以下增强按原生验收标准逐项核对。
 

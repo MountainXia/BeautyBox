@@ -31,6 +31,7 @@ jobs:
           node prototype/tests/run-tests.mjs
           node web-trial/test-data-export.mjs
           node scripts/build-web-trial.mjs "${{ runner.temp }}/beautybox-pages"
+          diff -qr prototype "${{ runner.temp }}/beautybox-pages/prototype"
           node web-trial/test-taxonomy.mjs "${{ runner.temp }}/beautybox-pages"
           node web-trial/test-expiry.mjs "${{ runner.temp }}/beautybox-pages"
 
