@@ -134,6 +134,65 @@ struct BackupTests {
         #expect(FileManager.default.fileExists(atPath: afterSecond.directory.path))
     }
 
+    @Test(arguments: ["damaged-index", "missing-index", "unreadable-active-copy"])
+    func opensVerifiedLocalCopyOnlyAfterExplicitRecoveryChoice(damage: String) async throws {
+        let (root, _) = try TestSupport.makeTempSQLitePath()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: root) }
+        let fixture = try await fixture(in: root)
+        let staged = try fixture.activation.prepare(fixture.backup, migrations: fixture.migrations)
+        try fixture.activation.schedule(staged)
+        let active = try fixture.activation.open(migrations: fixture.migrations)
+        try active.database.dbQueue.close()
+        let marker = root.appendingPathComponent("dataset-selection.json")
+        let databaseFile = active.directory.appendingPathComponent("BeautyBox.sqlite")
+        let previousState = try Data(contentsOf: marker)
+        let movedDatabase = active.directory.appendingPathComponent("retained.sqlite")
+        switch damage {
+        case "damaged-index":
+            try Data("{".utf8).write(to: marker)
+        case "missing-index":
+            try manager.removeItem(at: marker)
+        default:
+            try manager.moveItem(at: databaseFile, to: movedDatabase)
+        }
+
+        let options: [BackupRecoveryOption]
+        do {
+            _ = try fixture.activation.open(migrations: fixture.migrations)
+            Issue.record("A damaged selection must require the user's recovery choice")
+            return
+        } catch let error as BackupRecoveryRequired {
+            options = error.options
+        }
+        let originalOption = options.first(where: \.isOriginal)
+        let original = try #require(originalOption)
+        #expect(original.productCount == 1)
+        #expect(original.photoCount == 1)
+        switch damage {
+        case "damaged-index":
+            #expect(try Data(contentsOf: marker) == Data("{".utf8))
+        case "missing-index":
+            #expect(!manager.fileExists(atPath: marker.path))
+        default:
+            #expect(try Data(contentsOf: marker) == previousState)
+            #expect(!options.contains { $0.id == staged.generation })
+            #expect(manager.fileExists(atPath: movedDatabase.path))
+        }
+
+        let choice = damage == "unreadable-active-copy" ? original.id : staged.generation
+        try fixture.activation.selectRecoveryOption(id: choice, migrations: fixture.migrations)
+        let restored = try fixture.activation.open(migrations: fixture.migrations)
+        #expect(restored.directory == (choice == original.id ? root : active.directory))
+        let expected = choice == original.id ? "现场记录" : "备份记录"
+        #expect(try GRDBProductRepository(database: restored.database).fetchProduct(id: "sample")?.product.name == expected)
+        let media = ProductMediaStore(database: restored.database, directory: restored.directory.appendingPathComponent("Media"))
+        let photo = try #require(try await media.coverURL(productId: "sample", thumbnail: false))
+        #expect(try Data(contentsOf: photo) == Data([1, 2]))
+        #expect(manager.fileExists(atPath: root.appendingPathComponent("BeautyBox.sqlite").path))
+        #expect(manager.fileExists(atPath: active.directory.path))
+    }
+
     @Test func snapshotRestoresWithoutOverwritingOriginalAndExports() async throws {
         let (directory, _) = try TestSupport.makeTempSQLitePath()
         defer { try? FileManager.default.removeItem(at: directory) }
