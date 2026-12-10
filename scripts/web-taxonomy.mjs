@@ -16,7 +16,7 @@ db.executescript((root / "database/migrations/0001_schema_v1.sql").read_text(enc
 db.executescript((root / "database/seeds/0001_categories_v1.sql").read_text(encoding="utf-8"))
 rows = db.execute("""
   SELECT id, code, parent_id AS parentId, level, name, default_unit AS defaultUnit,
-         allow_direct_product AS selectable, sort_order AS sortOrder, definition, examples_text AS examples
+         allow_direct_product AS selectable, sort_order AS sortOrder, definition, examples_text AS examples, specialty_group_code AS specialtyGroup
   FROM categories WHERE is_active = 1 AND deleted_at IS NULL ORDER BY sort_order
 """).fetchall()
 print(json.dumps([dict(row) | {"isSystem": True, "selectable": bool(row["selectable"])}
