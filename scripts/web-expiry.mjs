@@ -18,6 +18,11 @@ export function recommendExpiry(dual, status) {
   };
 }
 
+export function recommendExpiryForForm(dual, status) {
+  const hasUnrecordedStatus = status === '' || status === 'unrecorded';
+  return recommendExpiry(dual, hasUnrecordedStatus ? 'unopened' : status);
+}
+
 export function deriveComputedExpiry(item) {
   const dual = deriveDualComputedExpiry(item);
   const recommendation = recommendExpiry(dual, item.status);
@@ -56,10 +61,10 @@ export function resolveItemExpiryForDisplay(item) {
   ]);
 
   await edit('js/views/boxView.js', [
-    ['  resolveItemExpiryForDisplay,', '  recommendExpiry,\n  resolveItemExpiryForDisplay,'],
+    ['  resolveItemExpiryForDisplay,', '  recommendExpiry,\n  recommendExpiryForForm,\n  resolveItemExpiryForDisplay,'],
     [/          <button[^\n]+data-adopt-unopened[^\n]+\n[^\n]+data-adopt-opened[^\n]+/, '          <button type="button" class="btn btn-soft btn-sm" data-adopt-expiry>使用建议到期日</button>'],
     [/  const btnUnopened[^\n]+\n  const btnOpened[^\n]+/, "  const adoptExpiry = box.querySelector('[data-adopt-expiry]');"],
-    ["    if (previewEl) {\n      const lines = [", `    const recommendation = openedBeforeMfg ? null : recommendExpiry(dual, curStatus).date;
+    ["    if (previewEl) {\n      const lines = [", `    const recommendation = openedBeforeMfg ? null : recommendExpiryForForm(dual, curStatus).date;
     if (previewEl) {
       const lines = [
         recommendation ? \`建议到期日：\${recommendation}\` : '暂时无法计算到期日',`],
