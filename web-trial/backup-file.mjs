@@ -74,7 +74,8 @@ function fileHeader(length) {
 
 export async function buildWebBackup(state, readPhoto, now = new Date()) {
   validateBackupState(state);
-  const stateBytes = encoder.encode(JSON.stringify(state));
+  const { trashPendingAssets, ...archive } = state;
+  const stateBytes = encoder.encode(JSON.stringify(archive));
   const photos = [];
   const attachments = [];
   for (const asset of state.mediaAssets.filter(({ kind }) => kind === 'idb')) {
@@ -148,6 +149,7 @@ export async function readWebBackup(file) {
 export function assignRestoredPhotoIds(state, photos, prefix) {
   const ids = new Map([...photos.keys()].map((id, index) => [id, prefix + '-photo-' + index]));
   const archive = structuredClone(state);
+  delete archive.trashPendingAssets;
   for (const asset of archive.mediaAssets) {
     if (ids.has(asset.id)) asset.id = ids.get(asset.id);
   }

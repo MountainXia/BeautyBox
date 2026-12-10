@@ -11,6 +11,7 @@ import { applyWebLookRepeat } from './web-look-repeat.mjs';
 import { applyWebLens, applyWebLensViews } from './web-lens.mjs';
 import { applyWebSharePhoto } from './web-share-photo.mjs';
 import { applyWebBackup } from './web-backup.mjs';
+import { applyWebTrash } from './web-trash.mjs';
 import { applyWebLensUsage } from './web-lens-usage.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -97,6 +98,10 @@ for (const name of ["backup-file", "backup-storage", "backup-ui"]) {
 await applyWebBackup(edit);
 await cp(path.join(repo, "web-trial/lens-usage.mjs"), path.join(trial, "lens-usage.js"));
 await applyWebLensUsage(edit);
+for (const name of ['trash-model', 'trash-ui']) {
+  await cp(path.join(repo, 'web-trial', name + '.mjs'), path.join(trial, name + '.js'));
+}
+await applyWebTrash(edit);
 const walker = async (dir) => {
   const entries = await readdir(dir, { withFileTypes: true });
   return (await Promise.all(entries.map((entry) => {
