@@ -11,6 +11,7 @@ try {
   await cp(path.join(site, 'web-trial'), temp, { recursive: true });
   await writeFile(path.join(temp, 'package.json'), '{"type":"module"}');
   const { PrototypeStore } = await import(pathToFileURL(path.join(temp, 'js/store.js')));
+  const { renderLooksView } = await import(pathToFileURL(path.join(temp, 'js/views/looksView.js')));
   const data = new Map();
   const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) };
   const store = new PrototypeStore({ storage });
@@ -26,6 +27,15 @@ try {
   assert.ok(saved.ok);
   const scores = (look) => [look.selfRating, look.coordinationRating, look.colorRating, look.wearRating];
   assert.deepEqual(scores(saved.look), [4, 2, null, 5]);
+  let header;
+  const page = renderLooksView({
+    store, viewState: { selectedLookId: saved.look.id },
+    ctx: { setHeader: (value) => { header = value; } },
+  });
+  assert.match(header.actionsHtml, /data-looks-edit/);
+  assert.doesNotMatch(header.actionsHtml, /data-looks-(repeat|share)/);
+  assert.match(page, /aria-label="妆容操作"[\s\S]*data-looks-repeat[\s\S]*data-looks-share/);
+
   const previousPhotos = structuredClone(store.state.lookPhotos);
   const previousLinks = structuredClone(store.state.lookProductItems);
   assert.ok(store.saveProduct({ id: product.product.id, categoryId: 'cat-seed-l3_mk_base_foundation', customName: '现在的名字' }).ok);

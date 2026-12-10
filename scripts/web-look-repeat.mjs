@@ -1,7 +1,11 @@
 export async function applyWebLookRepeat(edit) {
   await edit('js/views/looksView.js', [
-    ['data-looks-edit="${esc(look.id)}">编辑</button>', `data-looks-edit="\${esc(look.id)}">编辑</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-looks-repeat="\${esc(look.id)}">复刻这套妆</button>`],
+    ['      <button type="button" class="btn btn-soft btn-sm" data-looks-share="${esc(look.id)}">生成分享图</button>\n', ''],
+    ['      <!-- 照片画廊 -->', `      <div class="row-wrap" role="group" aria-label="妆容操作">
+        <button type="button" class="btn btn-secondary btn-sm" data-looks-repeat="\${esc(look.id)}">复刻这套妆</button>
+        <button type="button" class="btn btn-soft btn-sm" data-looks-share="\${esc(look.id)}">生成分享图</button>
+      </div>
+      <!-- 照片画廊 -->`],
     ['lookId = null, onSaved }) {', 'lookId = null, repeatFrom = null, onSaved }) {'],
     ['  const existingItemIds = new Set(existingLinks.map((link) => link.productItemId).filter(Boolean));', `  const source = repeatFrom ? store.state.looks.find((look) => look.id === repeatFrom && !look.deletedAt) : null;
   const sourceLinks = source ? store.state.lookProductItems.filter((link) => link.lookId === source.id)
