@@ -1,15 +1,30 @@
 export async function applyWebLookRatings(edit) {
-  await edit('js/views/looksView.js', [
-    ['export function renderLooksView', `const lookRatings = [
+  await edit('js/shareCard.js', [
+    ['export const SHARE_CARD_LABELS', `export const lookRatings = [
   ['selfRating', '整体满意度'],
   ['coordinationRating', '妆容协调度'],
   ['colorRating', '色彩表现'],
   ['wearRating', '持妆表现'],
 ];
 
-export function renderLooksView`],
+export function filledLookRatings(look) {
+  return lookRatings.filter(([key]) => Number.isInteger(look?.[key]) && look[key] >= 1 && look[key] <= 5);
+}
+
+export const SHARE_CARD_LABELS`],
+    [`  if (opts.showRating && look?.selfRating) {
+    chips.push({ text: renderStars(look.selfRating), tone: 'sage' });
+  }`, `  if (opts.showRating) {
+    for (const [key, label] of filledLookRatings(look)) {
+      chips.push({ text: label + ' ' + renderStars(look[key]), tone: 'sage' });
+    }
+  }`],
+  ]);
+  await edit('js/views/looksView.js', [
+    ['import { buildShareCardPayload, renderShareCardToPng }',
+      'import { buildShareCardPayload, filledLookRatings, lookRatings, renderShareCardToPng }'],
     ['          <span class="pill pill-accent">${renderStars(look.selfRating)}</span>\n', ''],
-    [/<div>整体协调[^\n]+\n[^\n]+色彩搭配[^\n]+\n[^\n]+持妆表现[^\n]+/, `${'${'}lookRatings.filter(([key]) => look[key] != null)
+    [/<div>整体协调[^\n]+\n[^\n]+色彩搭配[^\n]+\n[^\n]+持妆表现[^\n]+/, `${'${'}filledLookRatings(look)
             .map(([key, label]) => \`<div>\${label}：\${renderStars(look[key])}</div>\`).join('')}`],
     [/<label>综合自评（1–5 星）<\/label>[\s\S]*?<\/select>/, `${'${'}lookRatings.map(([key, label]) => \`
           <label for="look-rating-\${key}">\${label}（选填）</label>
@@ -27,7 +42,10 @@ export function renderLooksView`],
             preservePhotos: Boolean(existing && (assetIds[0] ?? null) === (existing.coverAssetId ?? null)),
             preserveProducts: Boolean(existing && heldItems.every((item) =>
               existingItemIds.has(item.id) === checkedItems.includes(item.id))),`],
-    ['shareOpts.showRating ? `<span class="pill pill-sage">', 'shareOpts.showRating && look.selfRating != null ? `<span class="pill pill-sage">'],
+    ['${shareOpts.showRating ? `<span class="pill pill-sage">${renderStars(look.selfRating)}</span>` : \'\'}',
+      `${'${'}shareOpts.showRating ? filledLookRatings(look)
+            .map(([key, label]) => \`<span class="pill pill-sage">\${label} \${renderStars(look[key])}</span>\`).join('') : ''}`],
+    ['data-share-opt="showRating" checked /> 星级', 'data-share-opt="showRating" checked /> 妆容评分'],
   ]);
 
   await edit('js/views/homeView.js', [

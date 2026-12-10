@@ -10,10 +10,11 @@ const temp = await mkdtemp(path.join(tmpdir(), 'beautybox-share-photo-'));
 try {
   await cp(path.join(site, 'web-trial'), temp, { recursive: true });
   await writeFile(path.join(temp, 'package.json'), '{"type":"module"}');
-  const { renderShareCardToPng } = await import(pathToFileURL(path.join(temp, 'js/shareCard.js')));
+  const { buildShareCardPayload, renderShareCardToPng } = await import(pathToFileURL(path.join(temp, 'js/shareCard.js')));
   const card = { showPhoto: true, name: '测试分享图', lookDate: '2026-12-10', chips: [],
     productLines: [], footerLeft: '妆匣' };
   const drawings = [];
+  const textDrawings = [];
   const pngs = [];
   globalThis.document = {
     createElement() {
@@ -21,6 +22,7 @@ try {
         getContext: () => new Proxy({
           measureText: (value) => ({ width: String(value).length * 10 }),
           drawImage: (...args) => drawings.push(args),
+          fillText: (value, x, y) => textDrawings.push({ value, x, y }),
           createLinearGradient: () => ({ addColorStop() {} }),
         }, { get: (target, key) => target[key] ?? (() => {}) }),
         toBlob(callback) {
@@ -57,6 +59,21 @@ try {
     assert.equal(fallback.ok, true);
     assert.equal(drawings.length, 0);
   }
+  const rated = { name: '测试妆容', selfRating: 5, coordinationRating: 3, colorRating: 4, wearRating: 2,
+    notesPrivate: '私人备注验收文本' };
+  const ratings = ['整体满意度 ★★★★★', '妆容协调度 ★★★☆☆', '色彩表现 ★★★★☆', '持妆表现 ★★☆☆☆'];
+  const payload = buildShareCardPayload({ look: rated, shareOpts: { showPhoto: false } });
+  assert.deepEqual(payload.chips.map((chip) => chip.text), ratings);
+  assert.equal(JSON.stringify(payload).includes(rated.notesPrivate), false);
+  const partial = buildShareCardPayload({ look: { ...rated, colorRating: null, wearRating: null } });
+  assert.deepEqual(partial.chips.map((chip) => chip.text), ratings.slice(0, 2));
+  assert.deepEqual(buildShareCardPayload({ look: rated, shareOpts: { showRating: false } }).chips, []);
+  textDrawings.length = 0;
+  const png = await renderShareCardToPng({ payload });
+  assert.ok(png.ok);
+  const labels = textDrawings.filter(({ value }) => ratings.includes(value));
+  assert.deepEqual(labels.map(({ value }) => value), ratings);
+  assert.ok(labels.every(({ x, y, value }) => x + value.length * 10 <= 682 && y * 2 < pngs.at(-1).height));
   console.log('Web share photo verified: complete source, undistorted aspect ratio, card bounds and optional photo');
 } finally {
   await rm(temp, { recursive: true, force: true });
