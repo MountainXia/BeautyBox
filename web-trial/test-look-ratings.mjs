@@ -43,6 +43,21 @@ try {
   assert.equal(reopened.state.lookProductItems[0].productNameSnapshot, '原来的名字');
   const unrated = reopened.saveLook({ ...dates, name: '整篇不评分' });
   assert.deepEqual(scores(unrated.look), [null, null, null, null]);
+  const addedProduct = reopened.saveProductWithItems({
+    productInput: { categoryId: 'cat-seed-l3_mk_base_foundation', customName: '后加的产品' },
+  });
+  assert.ok(addedProduct.ok);
+  const changed = reopened.saveLook({
+    ...dates, id: saved.look.id, name: saved.look.name, assetIds: ['detail', 'new-image'],
+    selectedItems: [addedProduct.items[0].id], retainedLinkIds: [previousLinks[0].id],
+  });
+  assert.ok(changed.ok);
+  const afterChange = new PrototypeStore({ storage });
+  assert.equal(afterChange.state.looks.find((look) => look.id === saved.look.id).coverAssetId, 'detail');
+  assert.deepEqual(afterChange.state.lookPhotos.map(({ assetId }) => assetId), ['detail', 'new-image']);
+  assert.equal(afterChange.state.lookPhotos[0].id, previousPhotos[1].id);
+  assert.deepEqual(afterChange.state.lookProductItems.map(({ productNameSnapshot }) => productNameSnapshot),
+    ['原来的名字', '后加的产品']);
   console.log('Web look ratings verified: independent optional ratings, relaunch, existing photos and product snapshots');
 } finally {
   await rm(temp, { recursive: true, force: true });
