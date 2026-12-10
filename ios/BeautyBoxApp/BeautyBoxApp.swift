@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG && targetEnvironment(simulator)
+import BeautyBoxCore
+#endif
 import BeautyBoxPersistence
 
 @main
@@ -36,6 +39,7 @@ struct BeautyBoxApp: App {
                                                 .font(.caption).foregroundStyle(.secondary)
                                         }
                                     }
+                                    .accessibilityIdentifier(option.isOriginal ? "recoveryOriginal" : "recoveryCopy")
                                 }
                             }
                             Button("重新检查") { attempt += 1 }
@@ -79,7 +83,7 @@ struct BeautyBoxApp: App {
                 confirmedChoice = nil
                 do {
                     let services = try await Task.detached {
-                        try AppStorageServices.open(recovering: choice)
+                        try await AppStorageServices.open(recovering: choice)
                     }.value
                     let inventory = InventoryModel(services: services)
                     try await inventory.reload()
@@ -105,10 +109,17 @@ struct AppStorageServices: Sendable {
     let migrations: [SQLMigrationStep]
     let restoreNotice: String?
 
-    static func open(recovering choice: String? = nil) throws -> Self {
+    static func open(recovering choice: String? = nil) async throws -> Self {
         let fm = FileManager.default
         var directory = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                    appropriateFor: nil, create: true).appendingPathComponent("BeautyBox", isDirectory: true)
+        #if DEBUG && targetEnvironment(simulator)
+        let fixtureID = ProcessInfo.processInfo.environment["BEAUTYBOX_RECOVERY_FIXTURE"].flatMap(UUID.init(uuidString:))
+        if let fixtureID {
+            directory = fm.temporaryDirectory.appendingPathComponent("BeautyBox-Recovery-" + fixtureID.uuidString,
+                                                                     isDirectory: true)
+        }
+        #endif
         try fm.createDirectory(at: directory, withIntermediateDirectories: true,
                                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         var values = URLResourceValues()
@@ -117,6 +128,11 @@ struct AppStorageServices: Sendable {
         guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
         let migrations = [try SQLMigrationLoader.loadV1Migration(databaseDirectory: resources)]
         let activation = BackupActivation(root: directory)
+        #if DEBUG && targetEnvironment(simulator)
+        if fixtureID != nil, choice == nil {
+            try await prepareRecoveryFixture(directory: directory, activation: activation, migrations: migrations)
+        }
+        #endif
         if let choice {
             try activation.selectRecoveryOption(id: choice, migrations: migrations)
         }
@@ -130,4 +146,41 @@ struct AppStorageServices: Sendable {
                     backup: BackupService(database: database, mediaDirectory: mediaURL, appVersion: version),
                     activation: activation, transfers: transfers, migrations: migrations, restoreNotice: notice)
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private static func prepareRecoveryFixture(
+        directory: URL, activation: BackupActivation, migrations: [SQLMigrationStep]
+    ) async throws {
+        let mode = ProcessInfo.processInfo.environment["BEAUTYBOX_RECOVERY_FIXTURE_MODE"]
+        let marker = directory.appendingPathComponent("dataset-selection.json")
+        switch mode {
+        case "seed-and-damage":
+            let (database, _, _) = try activation.open(migrations: migrations)
+            let repo = GRDBProductRepository(database: database)
+            let productID = "recovery-fixture-product"
+            let category = "cat-seed-l3_mk_lip_stick"
+            let item = try ProductItem(id: "recovery-fixture-item", productId: productID)
+            _ = try repo.createProduct(.init(id: productID, categoryId: category, editedName: "Recovery Snapshot"),
+                                       firstItem: .init(item: item), today: InventoryModel.today())
+            let mediaDirectory = directory.appendingPathComponent("Media", isDirectory: true)
+            let media = ProductMediaStore(database: database, directory: mediaDirectory)
+            // Synthetic PNG used by the MediaStore regression tests.
+            guard let photo = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAyAAAAABCAIAAACpCl0xAAAAGUlEQVR4nO3BMQEAAADCoPVPbQlPoAAAuBoJYQABGwFq2wAAAABJRU5ErkJggg==")
+            else { throw CocoaError(.fileReadCorruptFile) }
+            try await media.replaceCover(productId: productID, imageData: photo)
+            let archive = directory.appendingPathComponent("fixture.beautyboxbackup")
+            let backup = BackupService(database: database, mediaDirectory: mediaDirectory, appVersion: "1")
+            _ = try backup.create(at: archive)
+            let staged = try activation.prepare(archive, migrations: migrations)
+            _ = try repo.updateProduct(id: productID, input: .init(categoryId: category, editedName: "Recovery Original"))
+            try activation.schedule(staged)
+            _ = try activation.open(migrations: migrations)
+            try Data("{".utf8).write(to: marker, options: .atomic)
+        case "remove-index":
+            try FileManager.default.removeItem(at: marker)
+        default:
+            break
+        }
+    }
+    #endif
 }

@@ -11,6 +11,57 @@ final class InventoryJourneyTests: XCTestCase {
         app.launch()
     }
 
+    #if targetEnvironment(simulator)
+    func testRecoveryOpensVerifiedCopiesOnlyAfterConfirmation() {
+        app.terminate()
+        app.launchEnvironment["BEAUTYBOX_RECOVERY_FIXTURE"] = UUID().uuidString
+        app.launchEnvironment["BEAUTYBOX_RECOVERY_FIXTURE_MODE"] = "seed-and-damage"
+        app.launch()
+
+        let recovery = app.navigationBars["打开本机资料"]
+        let original = app.buttons["recoveryOriginal"]
+        let copy = app.buttons["recoveryCopy"]
+        XCTAssertTrue(recovery.waitForExistence(timeout: 25))
+        XCTAssertTrue(original.exists)
+        XCTAssertTrue(copy.exists)
+        copy.tap()
+        let confirm = app.alerts.buttons["确认打开"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        app.alerts.buttons["取消"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(recovery.exists)
+        XCTAssertFalse(app.tabBars.buttons["妆匣"].exists)
+
+        copy.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        assertRecoveredProduct("Recovery Snapshot")
+
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "BEAUTYBOX_RECOVERY_FIXTURE_MODE")
+        app.launch()
+        assertRecoveredProduct("Recovery Snapshot")
+
+        app.terminate()
+        app.launchEnvironment["BEAUTYBOX_RECOVERY_FIXTURE_MODE"] = "remove-index"
+        app.launch()
+        XCTAssertTrue(recovery.waitForExistence(timeout: 25))
+        XCTAssertTrue(copy.exists)
+        tapInventoryButton("recoveryOriginal")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        assertRecoveredProduct("Recovery Original")
+    }
+
+    private func assertRecoveredProduct(_ name: String) {
+        let inventory = app.tabBars.buttons["妆匣"]
+        XCTAssertTrue(inventory.waitForExistence(timeout: 20))
+        inventory.tap()
+        openProduct(name)
+        assertCover()
+    }
+    #endif
+
     func testCreateEditImportCoverAndReadAfterRelaunch() {
         let original = "Test-Lipstick-" + String(UUID().uuidString.prefix(8))
         let shade = "Coral 08"
