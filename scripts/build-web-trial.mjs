@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { addWebTaxonomy } from './web-taxonomy.mjs';
 import { applyWebCopy } from './web-copy.mjs';
 import { applyWebExpiry } from './web-expiry.mjs';
+import { applyWebLookRatings } from './web-look-ratings.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (process.argv.length !== 3) throw new Error('Usage: node scripts/build-web-trial.mjs <new output directory>');
@@ -76,6 +77,7 @@ await cp(path.join(repo, 'web-trial/data-export.mjs'), path.join(trial, 'data-ex
 await addWebTaxonomy({ repo, output: trial, edit });
 await applyWebCopy(edit);
 await applyWebExpiry(edit);
+await applyWebLookRatings(edit);
 const walker = async (dir) => {
   const entries = await readdir(dir, { withFileTypes: true });
   return (await Promise.all(entries.map((entry) => {
