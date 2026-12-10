@@ -9,6 +9,7 @@ import { applyWebLookRatings } from './web-look-ratings.mjs';
 import { applyWebLookPhotos } from './web-look-photos.mjs';
 import { applyWebLookRepeat } from './web-look-repeat.mjs';
 import { applyWebLens, applyWebLensViews } from './web-lens.mjs';
+import { applyWebSharePhoto } from './web-share-photo.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (process.argv.length !== 3) throw new Error('Usage: node scripts/build-web-trial.mjs <new output directory>');
@@ -87,6 +88,7 @@ await applyWebLookRepeat(edit);
 await cp(path.join(repo, "web-trial/lens.mjs"), path.join(trial, "lens.js"));
 await applyWebLens(edit);
 await applyWebLensViews(edit);
+await applyWebSharePhoto(edit);
 const walker = async (dir) => {
   const entries = await readdir(dir, { withFileTypes: true });
   return (await Promise.all(entries.map((entry) => {
