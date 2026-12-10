@@ -118,6 +118,75 @@ final class InventoryJourneyTests: XCTestCase {
         assertConfirmedExpiry(confirmedDate)
     }
 
+    func testCreateEditAndReadProductSpecificationAfterRelaunch() {
+        let name = "Spec-" + String(UUID().uuidString.prefix(8))
+        app.tabBars.buttons["妆匣"].tap()
+        tapInventoryButton("newProduct")
+        tapInventoryButton("chooseCategory")
+        searchCategory(code: "L3_MK_LIP_STICK")
+        tapInventoryButton("category-L3_MK_LIP_STICK")
+
+        chooseSpecUnit("ml")
+        let number = app.textFields["productSpecValue"]
+        reachSpecControl(number)
+        number.tap()
+        number.typeText("30")
+        let nameField = app.textFields["productName"]
+        for _ in 0..<7 where !nameField.isHittable { app.swipeDown() }
+        XCTAssertTrue(nameField.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        nameField.tap()
+        nameField.typeText(name)
+        tapInventoryButton("saveProduct")
+        XCTAssertTrue(app.buttons["saveProduct"].waitForNonExistence(timeout: 15))
+
+        openProduct(name)
+        assertProductSpec("30ml")
+        let edit = app.buttons["editItem-1"]
+        reachSpecControl(edit)
+        tapInventoryButton("editItem-1")
+        chooseSpecUnit("其他")
+        let custom = app.textFields["productSpecCustomUnit"]
+        reachSpecControl(custom)
+        custom.tap()
+        custom.typeText("set")
+        for _ in 0..<4 where !number.isHittable { app.swipeDown() }
+        XCTAssertTrue(number.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        number.tap()
+        XCTAssertEqual(number.value as? String, "30")
+        number.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "2")
+        tapInventoryButton("saveProduct")
+        XCTAssertTrue(app.buttons["saveProduct"].waitForNonExistence(timeout: 15))
+        assertProductSpec("2set")
+
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["妆匣"].tap()
+        openProduct(name)
+        assertProductSpec("2set")
+    }
+
+    private func chooseSpecUnit(_ unit: String) {
+        let picker = app.descendants(matching: .any).matching(identifier: "productSpecUnit").firstMatch
+        reachSpecControl(picker)
+        picker.tap()
+        let option = app.descendants(matching: .any).matching(identifier: "productSpecOption-" + unit).firstMatch
+        XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        option.tap()
+    }
+
+    private func reachSpecControl(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<7 where !element.isHittable { app.swipeUp() }
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 10),
+                      element.identifier, file: file, line: line)
+    }
+
+    private func assertProductSpec(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.descendants(matching: .any).matching(identifier: "productDetailSpec").firstMatch
+        let value = NSPredicate(format: "exists == true AND value == %@", expected)
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: value, object: row)], timeout: 15)
+        XCTAssertEqual(result, .completed, "规格应显示 \(expected)", file: file, line: line)
+    }
+
     func testFilterInventoryAndManageIndependentLensBoxes() {
         let suffix = String(UUID().uuidString.prefix(8))
         let lipstick = "Filter-Lipstick-" + suffix

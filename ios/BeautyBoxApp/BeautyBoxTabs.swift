@@ -380,6 +380,10 @@ struct ProductDetail: View {
                     if let brand = entry.aggregate.brand { LabeledContent("品牌", value: brand.name) }
                     if let spec = entry.aggregate.product.spec {
                         LabeledContent("单件规格", value: spec.displayText)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("单件规格")
+                            .accessibilityValue(spec.displayText)
+                            .accessibilityIdentifier("productDetailSpec")
                     }
                     if let shade = entry.aggregate.product.shade {
                         LabeledContent("色号", value: shade)

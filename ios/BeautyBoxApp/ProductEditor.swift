@@ -214,11 +214,14 @@ struct ProductEditor: View {
                         Text("不填").tag(nil as SpecUnit?)
                         ForEach(SpecUnit.allCases, id: \.self) { unit in
                             Text(unit.rawValue).tag(Optional(unit))
+                                .accessibilityIdentifier("productSpecOption-" + unit.rawValue)
                         }
                     }
+                    .pickerStyle(.navigationLink)
                     .accessibilityIdentifier("productSpecUnit")
                     if draft.specUnit == .other {
                         TextField("自定义规格单位", text: $draft.customSpecUnit)
+                            .accessibilityIdentifier("productSpecCustomUnit")
                     }
                 }
                 if let failure { Text(failure).foregroundStyle(.red) }
