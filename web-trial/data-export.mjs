@@ -70,7 +70,7 @@ async function archive(entries) {
   return new Blob([...parts, ...directory, end.buffer], { type: 'application/zip' });
 }
 
-function csvCell(value) {
+export function csvCell(value) {
   let text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '');
   if (typeof value === 'string' && /^[\s\uFEFF]*[=+\-@\t\r\n]/.test(text)) text = "'" + text;
   return '"' + text.replaceAll('"', '""') + '"';

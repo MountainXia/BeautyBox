@@ -45,6 +45,9 @@ await edit('js/store.js', [
   ["'beautybox_prototype_v1'", "'beautybox_web_trial_v1'"],
   ['const seed = this.normalizeState(createSeedData());\n    this.saveRawState(seed);', 'const seed = this.normalizeState(createEmptyState());\n    seed.settings.onboardingDismissed = false;\n    this.saveRawState(seed);'],
   ['BeautyBox 浏览器交互原型导出（模拟业务数据，非原生 SQLite）', 'BeautyBox 网页版记录导出（照片可单独导出）'],
+  ["import { createSeedData }", "import { csvCell } from '../data-export.js';\nimport { createSeedData }"],
+  [/  buildProductItemsCsv\(\) \{\n    const esc = \(v\) => \{[\s\S]*?\n    \};/, '  buildProductItemsCsv() {'],
+  ["].map(esc).join(',');", "].map(csvCell).join(',');"],
 ]);
 await edit('js/assets.js', [["'beautybox_prototype_media'", "'beautybox_web_trial_media'"]]);
 await edit('js/diagnostics.js', [["'beautybox_prototype_diag_v1'", "'beautybox_web_trial_diag_v1'"]]);
@@ -61,7 +64,7 @@ await edit('js/views/meView.js', [
   [/      \$\{renderSection\(\{\n        id: 'reset',[\s\S]*?(?=    <\/div>\n  `;)/, ''],
   [/            <div style="margin-top:4px;">最近模拟备份：[\s\S]*?<\/div>/, '            <div>JSON 和 CSV 导出记录，照片单独导出。备份恢复仍在开发。</div>'],
   [/            <button[^\n]+id="me-mock-backup"[^\n]+\n[^\n]+id="me-mock-restore"[^\n]+\n[^\n]+id="me-icloud-info"[^\n]+\n/, '            <a id="me-archive-link" hidden>下载 ZIP</a>\n'],
-  ['<button type="button" class="btn btn-secondary btn-sm" id="me-export-csv">导出明细 CSV</button>', '<button type="button" class="btn btn-secondary btn-sm" data-me-archive="tables">导出 CSV 表格 ZIP</button>\n              <button type="button" class="btn btn-secondary btn-sm" data-me-archive="photos">导出照片 ZIP</button>'],
+  ['<button type="button" class="btn btn-secondary btn-sm" id="me-export-csv">导出明细 CSV</button>', '<button type="button" class="btn btn-secondary btn-sm" id="me-export-csv">导出产品明细 CSV</button>\n              <button type="button" class="btn btn-secondary btn-sm" data-me-archive="tables">导出 CSV 表格 ZIP</button>\n              <button type="button" class="btn btn-secondary btn-sm" data-me-archive="photos">导出照片 ZIP</button>'],
   ['浏览器原型业务数据存 <code>localStorage</code>，照片以 <code>Blob</code> 存 <code>IndexedDB</code>；正式 iOS 版保存在 App 私有沙盒（SQLite + GRDB）。', '网页资料与照片保存在当前设备的浏览器中。清除网站数据会影响本机记录。'],
   ["badge: '100% 离线'", "badge: '本机存储'"],
   ['beautybox-prototype-${Date.now()}', 'beautybox-web-trial-${Date.now()}'],
