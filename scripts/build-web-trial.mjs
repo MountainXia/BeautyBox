@@ -10,6 +10,7 @@ import { applyWebLookPhotos } from './web-look-photos.mjs';
 import { applyWebLookRepeat } from './web-look-repeat.mjs';
 import { applyWebLens, applyWebLensViews } from './web-lens.mjs';
 import { applyWebSharePhoto } from './web-share-photo.mjs';
+import { applyWebRecentLook } from './web-recent-look.mjs';
 import { applyWebPhotoSources } from './web-photo-sources.mjs';
 import { applyWebBackup } from './web-backup.mjs';
 import { applyWebTrash } from './web-trash.mjs';
@@ -105,6 +106,7 @@ for (const name of ['trash-model', 'trash-ui']) {
 await applyWebTrash(edit);
 await cp(path.join(repo, 'web-trial/photo-picker.mjs'), path.join(trial, 'photo-picker.js'));
 await applyWebPhotoSources(edit);
+await applyWebRecentLook(edit);
 const walker = async (dir) => {
   const entries = await readdir(dir, { withFileTypes: true });
   return (await Promise.all(entries.map((entry) => {

@@ -11,7 +11,7 @@ try {
   await cp(path.join(site, 'web-trial'), temp, { recursive: true });
   await writeFile(path.join(temp, 'package.json'), '{"type":"module"}');
   const { PrototypeStore } = await import(pathToFileURL(path.join(temp, 'js/store.js')));
-  const { renderLooksView } = await import(pathToFileURL(path.join(temp, 'js/views/looksView.js')));
+  const { openLookFormSheet, renderLooksView } = await import(pathToFileURL(path.join(temp, 'js/views/looksView.js')));
   const data = new Map();
   const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) };
   const store = new PrototypeStore({ storage });
@@ -68,6 +68,28 @@ try {
   assert.equal(afterChange.state.lookPhotos[0].id, previousPhotos[1].id);
   assert.deepEqual(afterChange.state.lookProductItems.map(({ productNameSnapshot }) => productNameSnapshot),
     ['原来的名字', '后加的产品']);
+  const { renderHomeView } = await import(pathToFileURL(path.join(temp, 'js/views/homeView.js')));
+  const recentStore = new PrototypeStore();
+  const home = () => renderHomeView({ store: recentStore, ctx: { setHeader() {} } });
+  assert.match(home(), /data-home-save-look-photo/);
+  let sheetConfig;
+  const sheet = { open: (options) => { sheetConfig = options; } };
+  openLookFormSheet({ store: recentStore, sheet, photoOnly: true });
+  assert.equal(sheetConfig.title, '先存一张妆照');
+  assert.match(sheetConfig.bodyHtml, /data-photo-picker="look"/);
+  assert.match(sheetConfig.bodyHtml, /name="lookDate"/);
+  assert.doesNotMatch(sheetConfig.bodyHtml, /name="durationMinutes"|name="selfRating"|data-pick-sample/);
+  openLookFormSheet({ store: recentStore, sheet });
+  assert.match(sheetConfig.bodyHtml, /name="durationMinutes"|name="selfRating"/);
+
+  const older = recentStore.saveLook({ name: '较早的妆', lookDate: '2026-12-03' }).look;
+  const newer = recentStore.saveLook({ name: '较新的妆', lookDate: '2026-12-04' }).look;
+  recentStore.saveLook({ id: older.id, name: '编辑过的旧妆', lookDate: older.lookDate });
+  assert.match(home(), new RegExp('data-home-recent-look data-home-look="' + newer.id + '"'));
+  assert.ok(recentStore.softDeleteLook(newer.id).ok);
+  assert.match(home(), new RegExp('data-home-recent-look data-home-look="' + older.id + '"'));
+  assert.ok(recentStore.softDeleteLook(older.id).ok);
+  assert.match(home(), /data-home-save-look-photo/);
   console.log('Web look ratings verified: independent optional ratings, relaunch, existing photos and product snapshots');
 } finally {
   await rm(temp, { recursive: true, force: true });
