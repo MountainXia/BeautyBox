@@ -92,6 +92,42 @@ export async function applyWebLens(edit) {
 export async function applyWebLensViews(edit) {
   await edit('js/views/boxView.js', [
     [/^/, "import { isLensCategory, lensCycles, lensDates, lensEyeSides } from '../../lens.js';\n"],
+    ['import { categoryById, categoryLabel, matchesCategory, suggestedSpecificationUnit }',
+      'import { categoryById, categoryLabel, categoryPath, matchesCategory, suggestedSpecificationUnit }'],
+    ["  const catFilter = viewState.categoryId || 'all';", `  const catFilter = viewState.categoryId || 'all';
+  const categoryProducts = activeProducts.filter((product) => matchesCategory(product.categoryId, catFilter));
+  const lensScope = categoryPath(catFilter)[0]?.code === 'L1_LENS';
+  const cycleFilter = lensScope ? (viewState.lensCycle || '') : '';
+  const savedCycles = new Set(categoryProducts.map((product) => product.replacementCycle));
+  const cycleOptions = lensScope
+    ? Object.entries(lensCycles).filter(([code]) => savedCycles.has(code) || code === cycleFilter)
+    : [];`],
+    ['  const scopedRows = activeProducts\n    .filter((p) => {\n      if (!matchesCategory(p.categoryId, catFilter)) return false;', `  const scopedRows = categoryProducts
+    .filter((p) => {
+      if (cycleFilter && p.replacementCycle !== cycleFilter) return false;`],
+    ['      <div class="row-between" style="gap:8px;align-items:center;">\n        <div class="chips-scroll" id="box-status-scroll"', `      \${cycleOptions.length ? \`
+        <div class="row-wrap" role="group" aria-label="美瞳更换周期">
+          \${[['', { label: '全部周期' }], ...cycleOptions].map(([code, { label }]) => \`
+            <button type="button" class="chip \${cycleFilter === code ? 'is-active' : ''}"
+              aria-pressed="\${cycleFilter === code}" data-box-lens-cycle="\${esc(code)}">\${esc(label)}</button>\`).join('')}
+        </div>\` : ''}
+
+      <div class="row-between" style="gap:8px;align-items:center;">
+        <div class="chips-scroll" id="box-status-scroll"`],
+    ['          viewState.categoryId = categoryId;', `          if (viewState.categoryId !== categoryId) viewState.lensCycle = '';
+          viewState.categoryId = categoryId;`],
+    ['      viewState.categoryId = el.dataset.boxCat;', `      viewState.lensCycle = '';
+      viewState.categoryId = el.dataset.boxCat;`],
+    ["    viewState.categoryId = 'all';", "    viewState.categoryId = 'all';\n    viewState.lensCycle = '';"],
+    ["  container.querySelectorAll('[data-box-status]')", `  container.querySelectorAll('[data-box-lens-cycle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      viewState.lensCycle = button.dataset.boxLensCycle;
+      actions.rerender();
+      container.querySelector(\`[data-box-lens-cycle="\${viewState.lensCycle}"]\`)?.focus();
+    });
+  });
+
+  container.querySelectorAll('[data-box-status]')`],
     ["subtitle: [brand, catName, subCategoryName, prod.specification]", "subtitle: [brand, catName, subCategoryName, prod.specification, lensCycles[prod.replacementCycle]?.label]"],
     ['            <strong style="font-size:14px;">第 ${idx + 1} ${esc(unit)}</strong>', `            <strong style="font-size:14px;">第 \${idx + 1} \${esc(unit)}</strong>
             \${item.isLensBox ? \`<span class="pill">\${esc([lensEyeSides[item.lensEyeSide] || '未指定', item.lensPower, item.batchCode ? '批号 ' + item.batchCode : ''].filter(Boolean).join(' · '))}</span>\` : ''}`],

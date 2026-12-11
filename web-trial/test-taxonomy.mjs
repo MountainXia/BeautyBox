@@ -95,7 +95,43 @@ try {
   assert.equal(reloaded.state.products[0].categoryNeedsReview, undefined);
   assert.deepEqual(reloaded.state.lookProductItems, [lookLink]);
   assert.equal(reloaded.buildProductSnapshot('old-item').categorySnapshot, '彩妆 › 底妆 › 粉底液');
-  console.log('Web taxonomy verified: 147 nodes, valid selection, descendant filters, legacy migration and snapshots');
+  const { renderBoxView } = await load('js/views/boxView.js');
+  const inventory = new PrototypeStore();
+  const lensRoot = id('L1_LENS');
+  const otherLens = id('L2_LN_OTHER');
+  const makeProduct = (categoryId, customName, replacementCycle, status = 'unopened') => {
+    const result = inventory.saveProductWithItems({ productInput: { categoryId, customName, replacementCycle },
+      itemInputs: [{ status, openedDate: status === 'in_use' ? '2026-10-01' : '' }] });
+    assert.ok(result.ok);
+    return result.product.id;
+  };
+  const daily = makeProduct(lens, '晨间款', 'daily');
+  const monthly = makeProduct(lens, '晨间月抛', 'monthly', 'in_use');
+  const unknown = makeProduct(lens, '无周期记录');
+  const other = makeProduct(otherLens, '年抛款', 'annual');
+  const trashed = makeProduct(lens, '已移除半年抛', 'semiannual');
+  assert.ok(inventory.softDeleteProductToTrash(trashed).ok);
+  const render = (categoryId, filters = {}) => renderBoxView({
+    store: inventory, viewState: { categoryId, ...filters }, ctx: { setHeader() {} },
+  });
+  const cycles = (html) => [...html.matchAll(/data-box-lens-cycle="([^"]*)"/g)].map((match) => match[1]);
+  const productsShown = (html) => new Set([...html.matchAll(/data-box-open-product="([^"]*)"/g)].map((match) => match[1]));
+
+  assert.deepEqual(cycles(render('all')), []);
+  assert.deepEqual(cycles(render(makeup)), []);
+  assert.deepEqual(cycles(render(id('L2_LN_CARE'))), []);
+  assert.deepEqual(cycles(render(lensRoot)), ['', 'daily', 'monthly', 'annual']);
+  assert.deepEqual(cycles(render(lens)), ['', 'daily', 'monthly']);
+  assert.deepEqual(cycles(render(lensRoot, { search: '晨间', statusFilter: 'in_use' })), ['', 'daily', 'monthly', 'annual']);
+  assert.deepEqual(productsShown(render(lens, { lensCycle: 'daily' })), new Set([daily]));
+  assert.deepEqual(productsShown(render(lensRoot, { lensCycle: 'annual' })), new Set([other]));
+  assert.deepEqual(productsShown(render(lensRoot, { lensCycle: 'monthly', search: '晨间', statusFilter: 'in_use' })), new Set([monthly]));
+  const noMatch = render(lensRoot, { lensCycle: 'daily', search: '晨间', statusFilter: 'in_use' });
+  assert.equal(productsShown(noMatch).size, 0);
+  assert.match(noMatch, /data-box-clear-filters/);
+  assert.match(noMatch, /aria-pressed="true" data-box-lens-cycle="daily"/);
+  assert.ok(productsShown(render(lensRoot)).has(unknown));
+  console.log('Web taxonomy verified: 147 nodes, valid selection, descendant and lens-cycle filters, legacy migration and snapshots');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
