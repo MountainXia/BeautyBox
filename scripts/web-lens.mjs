@@ -65,9 +65,8 @@ export async function applyWebLens(edit) {
     const lensEyeSide = input.lensEyeSide ?? previousEyeSide;
     const lensPower = String(input.lensPower ?? targetPrev?.lensPower ?? '').trim();
     const batchCode = String(input.batchCode ?? targetPrev?.batchCode ?? '').trim();
-    const packaging = isLensBox
-      ? checkDate(input.packagingExpDate ?? targetPrev?.packagingExpDate, 'packagingExpDate', '包装到期日')
-      : { ok: true, value: null };
+    const packagingInput = input.packagingExpDate === undefined ? targetPrev?.packagingExpDate : input.packagingExpDate;
+    const packaging = checkDate(packagingInput, 'packagingExpDate', '包装标注到期日');
     if (!packaging.ok) return packaging;
     if (isLensBox && !Object.hasOwn(lensEyeSides, lensEyeSide)) {
       return this.failValidation('product_item', 'lensEyeSide', '请选择这盒适用的眼别。');
@@ -82,7 +81,8 @@ export async function applyWebLens(edit) {
       packagingExpDate: packaging.value,`],
     ['    const computed = deriveComputedExpiry(draftDates);', '    const computed = deriveComputedExpiry(lensDates(draftDates, product));'],
     ['      paoMonths: pm.value,\n      unopenedComputedExpiry:', `      paoMonths: pm.value,
-      ...(isLensBox ? { isLensBox, packagingExpDate: packaging.value, lensEyeSide, lensPower: lensPower || null,
+      packagingExpDate: packaging.value,
+      ...(isLensBox ? { isLensBox, lensEyeSide, lensPower: lensPower || null,
         batchCode: batchCode || null } : {}),
       unopenedComputedExpiry:`],
     ['      productId: product.id,\n      targetPrev: prev,', '      productId: product.id,\n      product,\n      targetPrev: prev,'],
@@ -95,6 +95,7 @@ export async function applyWebLensViews(edit) {
     ["subtitle: [brand, catName, subCategoryName, prod.specification]", "subtitle: [brand, catName, subCategoryName, prod.specification, lensCycles[prod.replacementCycle]?.label]"],
     ['            <strong style="font-size:14px;">第 ${idx + 1} ${esc(unit)}</strong>', `            <strong style="font-size:14px;">第 \${idx + 1} \${esc(unit)}</strong>
             \${item.isLensBox ? \`<span class="pill">\${esc([lensEyeSides[item.lensEyeSide] || '未指定', item.lensPower, item.batchCode ? '批号 ' + item.batchCode : ''].filter(Boolean).join(' · '))}</span>\` : ''}`],
+    ["    unopenedShelfMonths: '',", "    unopenedShelfMonths: '',\n    packagingExpDate: '',"],
     ['      <div class="field-row" style="margin-top:8px;">\n        <div class="field">\n          <label>生产日期</label>', `      \${draft.isLensBox ? \`
         <div class="field-row">
           <label class="field">适用眼别
@@ -109,10 +110,11 @@ export async function applyWebLensViews(edit) {
           <label class="field">批号（选填）
             <input class="input" data-df="batchCode" value="\${esc(draft.batchCode || '')}" />
           </label>
-          <label class="field">包装到期日
-            <input class="input" type="date" data-df="packagingExpDate" value="\${esc(draft.packagingExpDate || '')}" />
-          </label>
         </div>\` : ''}
+      <label class="field" style="margin-top:8px;">
+        包装标注到期日（选填）
+        <input class="input" type="date" data-df="packagingExpDate" value="\${esc(draft.packagingExpDate || '')}" />
+      </label>
       <div class="field-row" style="margin-top:8px;">
         <div class="field">
           <label>生产日期</label>`],

@@ -11,7 +11,7 @@ try {
   await cp(path.join(output, 'web-trial'), temp, { recursive: true });
   await writeFile(path.join(temp, 'package.json'), '{"type":"module"}');
   const { deriveDualComputedExpiry, recommendExpiryForForm, deriveComputedExpiry, resolveExpiry,
-    resolveItemExpiryForDisplay, expiryStatus, applyExpiryConfirmation } =
+    resolveItemExpiryForDisplay, expiryStatus, applyExpiryConfirmation, computeExpiryCandidates } =
     await import(pathToFileURL(path.join(temp, 'js/expiry.js')));
 
   const item = {
@@ -29,6 +29,15 @@ try {
   assert.equal(resolveItemExpiryForDisplay({ ...item, manufactureDate: null }).date, '2026-05-01');
   assert.equal(resolveItemExpiryForDisplay({ ...item, status: 'unopened', unopenedShelfMonths: 12 }).date, '2027-01-31');
   assert.equal(resolveItemExpiryForDisplay({ ...item, status: 'unrecorded' }).date, null);
+
+  const packaging = { ...item, packagingExpDate: '2026-07-01' };
+  assert.equal(deriveDualComputedExpiry(packaging).unopened.date, '2026-07-01');
+  assert.equal(computeExpiryCandidates(packaging)[0].basis, 'packaging_exp');
+  assert.equal(deriveComputedExpiry(packaging).computedExpiryDate, '2026-05-01');
+  assert.equal(deriveComputedExpiry({ ...packaging, packagingExpDate: '2026-04-01' }).computedExpiryDate, '2026-04-01');
+  const packageOnly = { status: 'unrecorded', packagingExpDate: '2026-09-15' };
+  assert.equal(recommendExpiryForForm(deriveDualComputedExpiry(packageOnly), packageOnly.status).date, '2026-09-15');
+  assert.equal(deriveComputedExpiry({ ...packageOnly, status: 'unopened' }).expiryBasis, 'packaging_exp');
 
   const unrecorded = { status: 'unrecorded', manufactureDate: '2026-01-31', unopenedShelfMonths: 2 };
   for (const status of ['', 'unrecorded']) {
@@ -109,7 +118,36 @@ try {
   });
   assert.equal(normal.items[0].computedExpiryDate, '2027-03-20');
   assert.equal(normal.items[0].isLensBox, undefined);
-  console.log('Web expiry verified: earlier limit, incomplete inputs, unopened status and manual confirmation');
+  const ordinary = store.saveProductWithItems({
+    productInput: { categoryId: 'cat-seed-l3_mk_base_foundation', customName: '包装日期测试' },
+    quantity: 2, batchMode: 'per_item',
+    itemInputs: [
+      { status: 'unopened', manufactureDate: '2026-01-31', unopenedShelfMonths: '2',
+        packagingExpDate: '2026-07-01', confirmedExpiryDate: '2026-08-01' },
+      { ...packageOnly },
+    ],
+  });
+  assert.ok(ordinary.ok);
+  const [ordinaryFirst, ordinarySecond] = ordinary.items;
+  const read = (id) => new PrototypeStore({ storage }).state.productItems.find((entry) => entry.id === id);
+  assert.equal(read(ordinarySecond.id).packagingExpDate, '2026-09-15');
+  assert.equal(read(ordinaryFirst.id).computedExpiryDate, '2026-07-01');
+  assert.equal(resolveItemExpiryForDisplay(read(ordinaryFirst.id)).date, '2026-08-01');
+  assert.equal(store.saveProductItem({ ...ordinaryFirst, packagingExpDate: '2026-02-30' }).ok, false);
+  assert.equal(read(ordinaryFirst.id).packagingExpDate, '2026-07-01');
+  assert.ok(store.saveProductItem({ ...ordinaryFirst, packagingExpDate: '2026-06-01' }).ok);
+  const updated = read(ordinaryFirst.id);
+  assert.equal(updated.computedExpiryDate, '2026-06-01');
+  assert.equal(updated.confirmedExpiryDate, '2026-08-01');
+  assert.equal(updated.expiryNeedsReconfirm, true);
+  const { packagingExpDate, ...editWithoutPackaging } = updated;
+  assert.ok(store.saveProductItem(editWithoutPackaging).ok);
+  assert.equal(read(ordinaryFirst.id).packagingExpDate, '2026-06-01');
+  assert.ok(store.saveProductItem({ ...updated, packagingExpDate: null }).ok);
+  assert.equal(read(ordinaryFirst.id).packagingExpDate, null);
+  assert.equal(read(ordinaryFirst.id).computedExpiryDate, '2026-03-31');
+  assert.equal(read(ordinarySecond.id).packagingExpDate, '2026-09-15');
+  console.log('Web expiry verified: earlier limit, package-date precedence, per-item edits, reload, unrecorded status and manual confirmation');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
