@@ -1,8 +1,8 @@
 import { buildCategoryPlaceholderUrl, getSampleArtworkOptions } from './js/assets.js';
+import { bindPhotoPicker } from './photo-picker.js';
 import { esc } from './js/components/ui.js';
 
 export function mountLookPhotoEditor(container, store, originalIds, onChange) {
-  const input = container.querySelector('input[type=file]');
   const list = container.querySelector('[data-look-photo-list]');
   const samples = getSampleArtworkOptions();
   const photos = originalIds.map((id) => ({ id }));
@@ -26,14 +26,13 @@ export function mountLookPhotoEditor(container, store, originalIds, onChange) {
     onChange();
   };
 
-  input.addEventListener('change', () => {
-    for (const file of input.files) {
+  bindPhotoPicker(container, 'look', (files) => {
+    for (const file of files) {
       const url = URL.createObjectURL(file);
       previewURLs.add(url);
       photos.push({ file, url });
     }
-    if (input.files.length) changed();
-    input.value = '';
+    changed();
   });
 
   container.addEventListener('click', (event) => {
